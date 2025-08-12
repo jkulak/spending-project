@@ -1,0 +1,1 @@
+"""API module for exposing spendings and categories data."""

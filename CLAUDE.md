@@ -50,6 +50,12 @@ pytest -v --cov=src
 # Run specific test file
 pytest tests/test_main.py -v
 
+# Run API tests specifically
+pytest tests/api/ -v
+
+# Run with coverage
+pytest tests/ -v --cov=src --cov-report=html
+
 # With Docker
 docker compose --profile testing up
 ```
@@ -66,6 +72,9 @@ python src/main.py
 
 # With Docker
 docker compose up
+
+# Run API server
+docker compose up api
 ```
 
 ## Architecture
@@ -73,18 +82,46 @@ docker compose up
 ### Project Structure
 ```
 src/                 # All source code
+├── api/             # FastAPI REST API
+│   ├── __init__.py
+│   └── main.py      # API endpoints and application
+├── cli/             # Command-line interface
+│   ├── __init__.py
+│   └── import_command.py # CSV import CLI command
+├── database/        # Database layer
+│   ├── models/      # Database models
+│   │   ├── __init__.py
+│   │   ├── spending.py # Spending model
+│   │   └── category.py # Category model
+│   ├── __init__.py
+│   ├── base.py      # Base model and declarative base
+│   ├── config.py    # Database configuration
+│   └── connection.py # Database connection management
+├── importers/       # CSV import system
+│   ├── __init__.py
+│   ├── csv_importer.py # Main CSV importer
+│   ├── parsers.py   # Data parsing utilities
+│   └── validators.py # Data validation utilities
 ├── __init__.py     
 └── main.py          # Entry point with hello() function
 
 tests/               # All test files  
+├── api/             # API-specific tests
+│   ├── __init__.py
+│   ├── conftest.py  # API test fixtures and configuration
+│   ├── test_categories.py # Tests for categories endpoints
+│   ├── test_spendings.py  # Tests for spendings endpoints
+│   └── test_api_general.py # General API tests
 ├── __init__.py
 └── test_main.py     # Tests for main.py
 ```
 
 ### Key Components
-- **main.py**: Contains `hello()` function that prints greeting from environment variable or `.env` file
-- **Environment Configuration**: Uses `python-dotenv` to load `.env` files, falls back to `GREETING_MESSAGE` env var or default "Hello, World!"
-- **Testing**: Comprehensive pytest suite with mocking for environment variables and dotenv loading
+- **FastAPI REST API**: Full-featured API with sorting, filtering, pagination, and auto-generated documentation
+- **Database Layer**: SQLAlchemy models with PostgreSQL support and connection management
+- **CSV Import System**: Robust CSV importer with validation, error handling, and progress tracking
+- **CLI Interface**: Command-line tools for data import and management
+- **Testing**: Comprehensive pytest suite with API testing using TestClient and database fixtures
 - **Docker Multi-stage**: Optimized production builds with non-root user (uid 1000), using system Python without virtual environments
 
 ### Import Structure
@@ -93,12 +130,14 @@ tests/               # All test files
 - Production Docker sets proper Python path in health check
 
 ### Dependencies
-- **Runtime**: `python-dotenv` for environment variable management (defined in `requirements.txt`)
-- **Development**: `pytest`, `pytest-cov` for testing and coverage (defined in `requirements-dev.txt`)
+- **Runtime**: FastAPI, SQLAlchemy, PostgreSQL driver, Alembic for migrations, structlog for logging (defined in `requirements.txt`)
+- **Development**: pytest, pytest-cov, httpx, pytest-asyncio for testing and coverage (defined in `requirements-dev.txt`)
 - **Python Version**: 3.12 (enforced in Dockerfiles)
 
 ## Development Notes
 - All environments use non-root user (appuser/uid 1000) for security
-- Tests mock `load_dotenv()` to avoid side effects
+- API tests use SQLite in-memory database for fast testing
 - Docker volumes mount source code read-only in production profile
 - Dev container includes Ruff, Copilot, and Python extensions pre-configured
+- API endpoints include comprehensive error handling and validation
+- Database connections use connection pooling and health checks

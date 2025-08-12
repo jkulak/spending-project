@@ -89,6 +89,27 @@ services:
     networks:
       - spendings-network
 
+  api:
+    build: .
+    container_name: spendings-api
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src:ro
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      - PYTHONUNBUFFERED=1
+      - PYTHONPATH=/app/src
+      - DATABASE_URL=postgresql://app_user:app_password@db:5432/spendings
+    working_dir: /app
+    user: "1000:1000"
+    command: ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    networks:
+      - spendings-network
+
 volumes:
   postgres_data:
 
