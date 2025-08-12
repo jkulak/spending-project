@@ -1,6 +1,8 @@
-When running
-`docker compose up`
+http://localhost:8080/?server=db&username=app_user&db=spendings
 
-Connection to the db works, because the service are in one compose.yml and see each other using service names.
+docker run --rm --name adminer -p 8080:8080 \
+  --network "$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{println $k}}{{end}}' spendings-db | head -n1)" \
+  adminer:latest
 
-It does not work when running DevContainer because the services are not on the same network, so they cannot communicate with each other using service names. Instead, you need to use the host machine's IP address or hostname to connect to the services.
+
+docker run --rm --name adminer -p 8080:8080 --network spendings_spendings-network adminer:latest
