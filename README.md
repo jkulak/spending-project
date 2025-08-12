@@ -1,17 +1,16 @@
-# Python Project
+# Spendings Tracker
 
-A modern Python project scaffold with pipenv dependency management, pytest testing, and Docker containerization.
+A personal expense tracking application with PostgreSQL database, CSV import functionality, and comprehensive logging.
 
 ## Project Overview
 
-This project demonstrates a simple Python application with:
-- A `hello()` function that prints a greeting
-- Comprehensive test coverage using pytest
-- **Organized structure**: Separate `src/` and `tests/` directories
-- Modern dependency management with pipenv
-- Dockerized development and production environments
-- Multi-stage Docker builds for optimization
-- **Scalable architecture**: Ready for dozens of source files and tests
+This application provides:
+- **Personal expense tracking** with PostgreSQL database storage
+- **CSV import system** for importing expense data from external sources
+- **Category management** with automatic category creation
+- **Comprehensive logging** using structlog for observability
+- **Database migrations** using Alembic
+- **Dockerized development environment** with dev containers support
 
 ## Quick Start
 
@@ -34,6 +33,12 @@ This project demonstrates a simple Python application with:
    ```bash
    # Run the application
    python src/main.py
+   
+   # Import CSV data (see CSV Import section below)
+   python -m cli.import_command expenses.csv
+   
+   # Run database migrations
+   alembic upgrade head
    
    # Run tests with coverage
    pytest -v --cov=src
@@ -223,32 +228,171 @@ pytest
 pytest -v --tb=short
 ```
 
+## CSV Import System
+
+The application includes a powerful CSV import system for importing expense data from external sources like expense tracking apps or bank exports.
+
+### Supported CSV Format
+
+The importer expects CSV files with the following columns:
+- **Date&Time**: Transaction date (supports multiple formats)
+- **Account**: Account name (e.g., "Checking", "Savings", "Credit Card")
+- **Category**: Expense category (e.g., "Food", "Transport", "Entertainment")
+- **Payee/Place**: Where the transaction occurred (e.g., "Grocery Store", "Gas Station")
+- **Amount**: Transaction amount in Polish złoty format (e.g., "-zł45.67", "zł2500.00")
+- **Cleared**: Whether the transaction is cleared ("Yes"/"No", "True"/"False")
+- **Note**: Optional transaction notes
+
+### Example CSV File
+
+```csv
+Date&Time,Account,Category,Payee/Place,Amount,Cleared,Note
+02/16/2021 00:56 PM,Checking,Food,Grocery Store,-zł45.67,Yes,Weekly groceries
+02/15/2021 14:30,Savings,Salary,Employer,zł2500.00,Yes,Monthly salary
+02/14/2021 09:15,Checking,Transport,Gas Station,-zł125.30,Yes,Fuel for car
+02/13/2021,Checking,Entertainment,Cinema,-zł25.00,No,Movie tickets
+```
+
+### Using the Import Command
+
+#### Basic Import
+```bash
+# Import CSV file (inside dev container or Docker)
+python -m cli.import_command path/to/expenses.csv
+
+# Using Docker exec
+docker exec spendings-dev python -m cli.import_command /app/data/expenses.csv
+```
+
+#### Import Options
+```bash
+# Import with custom progress reporting (every 50 rows)
+python -m cli.import_command expenses.csv --progress 50
+
+# Import without auto-creating missing categories
+python -m cli.import_command expenses.csv --no-auto-categories
+
+# Dry run (validate without importing)
+python -m cli.import_command expenses.csv --dry-run
+
+# Get help
+python -m cli.import_command --help
+```
+
+### Import Features
+
+- **Automatic category creation**: Missing categories are created automatically
+- **Data validation**: Comprehensive validation with detailed error reporting
+- **Polish currency support**: Handles "zł" prefix and Polish number formats
+- **Multiple date formats**: Supports various date/time formats
+- **Progress tracking**: Configurable progress reporting intervals
+- **Comprehensive logging**: Structured JSON logging for observability
+- **Error recovery**: Continues importing valid records even if some fail
+- **Duplicate detection**: Income/expense classification based on amount sign
+
+### File Placement for Docker
+
+When using Docker, you have two options to access CSV files:
+
+**Option 1: Place files in the project directory**
+```bash
+# Place CSV in project root
+cp ~/Downloads/expenses.csv /path/to/spendings/
+
+# Import from inside container
+docker exec spendings-dev python -m cli.import_command /app/expenses.csv
+```
+
+**Option 2: Mount data directory with docker run**
+```bash
+# For files in data/ directory, use docker run with volume mount
+docker run --rm -v ./data:/app/data -v ./src:/app/src \
+  --network spendings_spendings-network \
+  -e DATABASE_URL=postgresql://app_user:app_password@spendings-db:5432/spendings \
+  -e PYTHONPATH=/app/src -w /app \
+  spendings-dev python -m cli.import_command data/your_file.csv --dry-run
+```
+
+## Database Management
+
+### Running Migrations
+
+```bash
+# Inside dev container or with Docker
+alembic upgrade head
+
+# Using Docker exec
+docker exec spendings-dev alembic upgrade head
+
+# Check current migration status
+docker exec spendings-dev alembic current
+
+# View migration history
+docker exec spendings-dev alembic history
+```
+
+### Creating New Migrations
+
+```bash
+# Auto-generate migration from model changes
+docker exec spendings-dev alembic revision --autogenerate -m "Description of changes"
+
+# Create empty migration file
+docker exec spendings-dev alembic revision -m "Manual migration"
+```
+
 ## Project Structure
 
 ```
 .
-├── src/                 # Source code directory
-│   ├── __init__.py      # Package initialization  
-│   └── main.py          # Main application code
-├── tests/               # Test files directory
-│   ├── __init__.py      # Package initialization
-│   └── test_main.py     # Test file for main.py
-├── Pipfile              # Pipenv dependencies
-├── Pipfile.lock         # Locked dependency versions
-├── pytest.ini          # Pytest configuration
-├── Dockerfile           # Multi-stage Docker build
-├── compose.yml          # Docker Compose configuration
-├── .dockerignore        # Docker build exclusions
-├── CLAUDE.md            # Claude Code guidance
-└── README.md            # This file
+├── src/                     # Source code directory
+│   ├── cli/                 # Command-line interface
+│   │   ├── __init__.py      
+│   │   └── import_command.py # CSV import CLI command
+│   ├── database/            # Database layer
+│   │   ├── models/          # Database models
+│   │   │   ├── __init__.py
+│   │   │   ├── spending.py  # Spending model
+│   │   │   └── category.py  # Category model
+│   │   ├── __init__.py
+│   │   ├── config.py        # Database configuration
+│   │   └── migrations.py    # Database utilities
+│   ├── importers/           # CSV import system
+│   │   ├── __init__.py
+│   │   ├── csv_importer.py  # Main CSV importer
+│   │   ├── parsers.py       # Data parsing utilities
+│   │   └── validators.py    # Data validation utilities
+│   ├── __init__.py
+│   └── main.py              # Main application entry point
+├── alembic/                 # Database migrations
+│   ├── versions/            # Migration files
+│   └── env.py               # Alembic environment
+├── tests/                   # Test files directory
+│   ├── __init__.py
+│   └── test_main.py         # Application tests
+├── .devcontainer/           # VS Code dev container config
+├── alembic.ini              # Alembic configuration
+├── requirements.txt         # Python dependencies
+├── requirements-dev.txt     # Development dependencies
+├── pytest.ini              # Pytest configuration
+├── Dockerfile               # Multi-stage Docker build
+├── compose.yml              # Docker Compose configuration
+├── .dockerignore            # Docker build exclusions
+├── CLAUDE.md                # Claude Code guidance
+└── README.md                # This file
 ```
 
 ### Directory Structure Benefits
 
 - **`src/`**: Clean separation of source code from configuration files
+- **`src/cli/`**: Command-line interface utilities (CSV import, etc.)
+- **`src/database/`**: Database layer with models and utilities
+- **`src/database/models/`**: Organized database models in separate files
+- **`src/importers/`**: CSV import system with parsing and validation
+- **`alembic/`**: Database migration management
 - **`tests/`**: Dedicated directory for all test files
-- **Scalability**: Easy to organize when you have dozens of modules and tests
-- **Clear imports**: PYTHONPATH configured for clean `from main import hello`
+- **Scalability**: Modular structure ready for additional features
+- **Clear separation**: Database, business logic, and CLI concerns separated
 - **Docker optimization**: Selective mounting of directories in containers
 
 ## Docker Best Practices
@@ -270,9 +414,10 @@ This project implements several Docker best practices:
 - **That's it!** No local Python, pipenv, or dependencies needed
 
 ### Alternative Development Methods
-- **Docker & Docker Compose**: For containerized development without VSCode
+- **Docker & Docker Compose**: For containerized development without VSCode  
 - **Python 3.12+**: For local development
-- **pipenv**: For dependency management (local development only)
+- **PostgreSQL**: Database (included in Docker setup)
+- **Required Python packages**: See requirements.txt and requirements-dev.txt
 
 ## Contributing
 

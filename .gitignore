@@ -62,6 +62,9 @@ Thumbs.db
 
 # Docker (only ignore build artifacts, not config files)
 .docker/
+
+# Added
 NOTES.md
 WORKING-WITH-DB.md
 DATA-AND-MIGRATIONS.md
+data/*.csv
