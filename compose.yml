@@ -37,7 +37,9 @@ services:
       - spendings-network
     
   test:
-    image: spendings-app
+    build:
+      context: .
+      target: development
     container_name: spendings-test
     depends_on:
       db:

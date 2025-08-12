@@ -18,7 +18,8 @@ class TestDatabaseConnection:
 
     def test_database_connection_init_with_default_url(self):
         """Test database connection initialization with default URL."""
-        with patch('src.database.connection.config.url', 'postgresql://default:default@default:5432/default'):
+        with patch('src.database.connection.config') as mock_config:
+            mock_config.url = 'postgresql://default:default@default:5432/default'
             db_conn = DatabaseConnection()
             assert db_conn.database_url == 'postgresql://default:default@default:5432/default'
 
@@ -129,13 +130,12 @@ class TestDatabaseConnection:
         db_conn = DatabaseConnection("sqlite:///test.db")
         
         mock_engine = MagicMock()
-        with patch.object(db_conn, 'get_engine', return_value=mock_engine):
-            # Initialize engine
-            db_conn.get_engine()
-            
-            # Close connection
-            db_conn.close()
-            
-            mock_engine.dispose.assert_called_once()
-            assert db_conn._engine is None
-            assert db_conn._session_factory is None
+        # Set the engine directly to mock it
+        db_conn._engine = mock_engine
+        
+        # Close connection
+        db_conn.close()
+        
+        mock_engine.dispose.assert_called_once()
+        assert db_conn._engine is None
+        assert db_conn._session_factory is None

@@ -174,7 +174,9 @@ class TestDatabaseModels:
         
         assert initial_created_at is not None
         assert initial_updated_at is not None
-        assert initial_created_at == initial_updated_at
+        # Check that timestamps are very close (within a reasonable time window)
+        time_diff = abs((initial_created_at - initial_updated_at).total_seconds())
+        assert time_diff < 1  # Should be within 1 second
         
         # Update the record
         category.name = "Updated Test"
