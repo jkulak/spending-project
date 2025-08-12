@@ -1,7 +1,7 @@
 """Database models for the spendings application."""
 
 from decimal import Decimal
-from datetime import datetime
+from datetime import datetime, UTC
 from sqlalchemy import Column, String, Numeric, Text, Date
 from .base import BaseModel
 
@@ -14,7 +14,7 @@ class Spending(BaseModel):
     description = Column(String(255), nullable=False, index=True)
     amount = Column(Numeric(10, 2), nullable=False)
     category = Column(String(100), nullable=True, index=True)
-    date = Column(Date, nullable=False, default=datetime.utcnow().date, index=True)
+    date = Column(Date, nullable=False, default=lambda: datetime.now(UTC).date(), index=True)
     notes = Column(Text, nullable=True)
     
     def __repr__(self):

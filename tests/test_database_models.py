@@ -182,5 +182,6 @@ class TestDatabaseModels:
         category.name = "Updated Test"
         session.commit()
         
-        assert category.created_at == initial_created_at
-        assert category.updated_at > initial_updated_at
+        # Compare timestamps accounting for timezone awareness
+        assert category.created_at.replace(tzinfo=None) == initial_created_at.replace(tzinfo=None)
+        assert category.updated_at.replace(tzinfo=None) > initial_updated_at.replace(tzinfo=None)
