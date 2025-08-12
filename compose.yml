@@ -72,6 +72,8 @@ services:
       - ./src:/app/src
       - ./tests:/app/tests
       - ./pytest.ini:/app/pytest.ini
+      - ./alembic.ini:/app/alembic.ini
+      - ./alembic:/app/alembic
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - PYTHONUNBUFFERED=1

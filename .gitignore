@@ -64,3 +64,4 @@ Thumbs.db
 .docker/
 NOTES.md
 WORKING-WITH-DB.md
+DATA-AND-MIGRATIONS.md

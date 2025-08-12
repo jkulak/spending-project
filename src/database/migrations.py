@@ -8,30 +8,6 @@ from .base import Base
 logger = structlog.get_logger(__name__)
 
 
-def create_tables():
-    """Create all database tables."""
-    try:
-        engine = db.get_engine()
-        Base.metadata.create_all(bind=engine)
-        logger.info("Database tables created successfully")
-        return True
-    except Exception as e:
-        logger.error("Failed to create database tables", error=str(e))
-        return False
-
-
-def drop_tables():
-    """Drop all database tables."""
-    try:
-        engine = db.get_engine()
-        Base.metadata.drop_all(bind=engine)
-        logger.info("Database tables dropped successfully")
-        return True
-    except Exception as e:
-        logger.error("Failed to drop database tables", error=str(e))
-        return False
-
-
 def check_connection():
     """Check database connection."""
     try:
@@ -47,12 +23,21 @@ def check_connection():
 
 
 def initialize_database():
-    """Initialize database with tables and basic data."""
+    """Initialize database with basic tables for application startup.
+    
+    Note: For full migration management, use Alembic commands directly:
+    docker exec spendings-dev alembic upgrade head
+    """
     if not check_connection():
         return False
     
-    if not create_tables():
+    try:
+        # Create tables using SQLAlchemy metadata for basic initialization
+        # This is only for application startup - use Alembic for migrations
+        engine = db.get_engine()
+        Base.metadata.create_all(bind=engine)
+        logger.info("Database initialized successfully")
+        return True
+    except Exception as e:
+        logger.error("Failed to initialize database", error=str(e))
         return False
-    
-    logger.info("Database initialized successfully")
-    return True
