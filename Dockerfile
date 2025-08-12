@@ -1,38 +1,42 @@
-# Multi-stage Dockerfile for Python project with pipenv
+# Multi-stage Dockerfile for Python project
 
 # Builder stage - install dependencies
 FROM python:3.12-slim AS builder
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIPENV_VENV_IN_PROJECT=1
+    PYTHONUNBUFFERED=1
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    libpq-dev \
     && rm -rf /var/lib/apt/lists/*
-
-# Install pipenv
-RUN pip install --no-cache-dir pipenv
 
 # Create and set working directory
 WORKDIR /app
 
 # Copy dependency files
-COPY Pipfile Pipfile.lock* ./
+COPY requirements*.txt ./
 
 # Install dependencies
-RUN pipenv install --deploy --dev
+RUN pip install --no-cache-dir -r requirements-dev.txt
 
-# Runtime stage - minimal image
-FROM python:3.12-slim AS runtime
+# Development stage - includes dev tools
+FROM python:3.12-slim AS development
 
-# Set environment variables
+# Set environment variables for development
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PATH="/opt/venv/bin:$PATH" \
-    GREETING_MESSAGE="Hello from Docker!"
+    PYTHONPATH=/app/src
+
+# Install system dependencies including dev tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    git \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
 RUN groupadd --gid 1000 appuser \
@@ -41,8 +45,44 @@ RUN groupadd --gid 1000 appuser \
 # Set working directory
 WORKDIR /app
 
-# Copy virtual environment from builder stage to /opt/venv
-COPY --from=builder /app/.venv /opt/venv
+# Copy dependency files
+COPY requirements*.txt ./
+
+# Install dependencies
+RUN pip install --no-cache-dir -r requirements-dev.txt
+
+# Change ownership of directories
+RUN chown -R appuser:appuser /app
+
+# Switch to non-root user
+USER appuser
+
+# Default command for development
+CMD ["/bin/bash"]
+
+# Runtime stage - minimal image
+FROM python:3.12-slim AS runtime
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    GREETING_MESSAGE="Hello from Docker!"
+
+# Install runtime dependencies for PostgreSQL
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root user
+RUN groupadd --gid 1000 appuser \
+    && useradd --uid 1000 --gid appuser --shell /bin/bash --create-home appuser
+
+# Set working directory
+WORKDIR /app
+
+# Copy requirements and install runtime dependencies
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
 COPY --chown=appuser:appuser . .
@@ -52,7 +92,7 @@ USER appuser
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD /opt/venv/bin/python -c "import sys; sys.path.insert(0, 'src'); import main; print('OK')" || exit 1
+    CMD python -c "import sys; sys.path.insert(0, 'src'); import main; print('OK')" || exit 1
 
 # Default command
-CMD ["/opt/venv/bin/python", "src/main.py"]
+CMD ["python", "src/main.py"]

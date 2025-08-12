@@ -1,8 +1,9 @@
 {
   "name": "Python Project Dev Container",
   "build": {
-    "dockerfile": "Dockerfile.dev",
-    "context": ".."
+    "dockerfile": "../Dockerfile",
+    "context": "..",
+    "target": "development"
   },
   "customizations": {
     "vscode": {
@@ -12,11 +13,10 @@
         "github.vscode-github-actions",
         "ms-python.debugpy",
         "ms-python.python",
-        "ms-python.vscode-pylance",
-        "ms-python.vscode-python-envs"
+        "ms-python.vscode-pylance"
       ],
       "settings": {
-        "python.defaultInterpreterPath": "/opt/venv/bin/python",
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
         "python.terminal.activateEnvironment": false,
         "[python]": {
           "editor.formatOnSave": true,
@@ -35,12 +35,24 @@
       }
     }
   },
-  "forwardPorts": [],
   "runArgs": [
-        // "--env-file=.env"
-        // "--network=smartplaylist_network"
+        "--network=spendings_spendings-network"
     ],
-  "postCreateCommand": "echo 'Dev container ready! Run pytest to test or python src/main.py to run the app'",
+  "containerEnv": {
+    // "DATABASE_URL": "postgresql://app_user:app_password@db:5432/spendings"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {},
+    "ghcr.io/devcontainers/features/common-utils:2": {
+      "installZsh": true,
+      "installOhMyZsh": false,
+      "configureZshAsDefaultShell": false,
+      "username": "appuser",
+      "userUid": "1000",
+      "userGid": "1000"
+    }
+  },
+  "postCreateCommand": "echo 'Dev container ready! Use docker compose up db to start PostgreSQL, then run pytest to test or python src/main.py to run the app'",
   "remoteUser": "appuser",
   "workspaceFolder": "/app",
   "mounts": [

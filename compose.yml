@@ -1,19 +1,47 @@
 services:
+  db:
+    image: postgres:16
+    container_name: spendings-db
+    environment:
+      - POSTGRES_DB=spendings
+      - POSTGRES_USER=app_user
+      - POSTGRES_PASSWORD=app_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app_user -d spendings"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - spendings-network
+
   app:
     build: .
-    container_name: python-project-app
+    container_name: spendings-app
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - ./src:/app/src:ro
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - PYTHONUNBUFFERED=1
+      - DATABASE_URL=postgresql://app_user:app_password@db:5432/spendings
     working_dir: /app
     user: "1000:1000"
-    command: ["/opt/venv/bin/python", "src/main.py"]
+    command: ["python", "src/main.py"]
+    networks:
+      - spendings-network
     
   test:
-    image: python-project-app
-    container_name: python-project-test
+    image: spendings-app
+    container_name: spendings-test
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - ./src:/app/src:ro
       - ./tests:/app/tests:ro
@@ -23,15 +51,21 @@ services:
       - PYTHONDONTWRITEBYTECODE=1
       - PYTHONUNBUFFERED=1
       - PYTHONPATH=/app/src
+      - DATABASE_URL=postgresql://app_user:app_password@db:5432/spendings
     working_dir: /app
     user: "1000:1000"
-    command: ["/opt/venv/bin/python", "-m", "pytest", "-v"]
+    command: ["python", "-m", "pytest", "-v"]
     profiles:
       - testing
+    networks:
+      - spendings-network
 
   dev:
     build: .
-    container_name: python-project-dev
+    container_name: spendings-dev
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - ./src:/app/src
       - ./tests:/app/tests
@@ -39,8 +73,8 @@ services:
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - PYTHONUNBUFFERED=1
-      - PATH=/opt/venv/bin:$PATH
       - PYTHONPATH=/app/src
+      - DATABASE_URL=postgresql://app_user:app_password@db:5432/spendings
     working_dir: /app
     user: "1000:1000"
     command: /bin/bash
@@ -48,3 +82,12 @@ services:
     tty: true
     profiles:
       - development
+    networks:
+      - spendings-network
+
+volumes:
+  postgres_data:
+
+networks:
+  spendings-network:
+    driver: bridge

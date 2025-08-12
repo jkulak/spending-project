@@ -22,7 +22,7 @@ The project supports three development environments:
 **Dev Container (Recommended)**:
 - VS Code automatically detects `.devcontainer/devcontainer.json`
 - Pre-configured with Python 3.12, Ruff formatter/linter, and pytest
-- Uses `/opt/venv/bin/python` as interpreter
+- Uses `/usr/local/bin/python` as interpreter
 
 **Docker Compose**:
 ```bash
@@ -39,8 +39,7 @@ docker exec -it python-project-dev bash
 
 **Local Development**:
 ```bash
-pipenv install --dev
-pipenv shell
+pip install -r requirements-dev.txt
 ```
 
 ### Testing
@@ -86,7 +85,7 @@ tests/               # All test files
 - **main.py**: Contains `hello()` function that prints greeting from environment variable or `.env` file
 - **Environment Configuration**: Uses `python-dotenv` to load `.env` files, falls back to `GREETING_MESSAGE` env var or default "Hello, World!"
 - **Testing**: Comprehensive pytest suite with mocking for environment variables and dotenv loading
-- **Docker Multi-stage**: Optimized production builds with non-root user (uid 1000)
+- **Docker Multi-stage**: Optimized production builds with non-root user (uid 1000), using system Python without virtual environments
 
 ### Import Structure
 - Tests use `sys.path` manipulation to import from `src/` directory
@@ -94,9 +93,9 @@ tests/               # All test files
 - Production Docker sets proper Python path in health check
 
 ### Dependencies
-- **Runtime**: `python-dotenv` for environment variable management
-- **Development**: `pytest`, `pytest-cov` for testing and coverage
-- **Python Version**: 3.12 (enforced in Pipfile and Dockerfiles)
+- **Runtime**: `python-dotenv` for environment variable management (defined in `requirements.txt`)
+- **Development**: `pytest`, `pytest-cov` for testing and coverage (defined in `requirements-dev.txt`)
+- **Python Version**: 3.12 (enforced in Dockerfiles)
 
 ## Development Notes
 - All environments use non-root user (appuser/uid 1000) for security
