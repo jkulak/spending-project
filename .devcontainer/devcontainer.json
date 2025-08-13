@@ -9,7 +9,6 @@
     "vscode": {
       "extensions": [
         "charliermarsh.ruff",
-        "github.copilot",
         "github.vscode-github-actions",
         "ms-python.debugpy",
         "ms-python.python",

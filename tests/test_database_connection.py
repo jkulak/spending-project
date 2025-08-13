@@ -12,7 +12,7 @@ class TestDatabaseConnection:
 
     def test_database_connection_init_with_custom_url(self):
         """Test database connection initialization with custom URL."""
-        custom_url = "sqlite:///test.db"
+        custom_url = "sqlite:///./tests/test.db"
         db_conn = DatabaseConnection(custom_url)
         assert db_conn.database_url == custom_url
 
@@ -42,7 +42,7 @@ class TestDatabaseConnection:
 
     def test_get_engine_creates_sqlite_engine(self):
         """Test get_engine creates SQLite engine with correct configuration."""
-        db_conn = DatabaseConnection("sqlite:///test.db")
+        db_conn = DatabaseConnection("sqlite:///./tests/test.db")
         
         with patch('src.database.connection.create_engine') as mock_create_engine:
             with patch('src.database.connection.StaticPool') as mock_static_pool:
@@ -52,7 +52,7 @@ class TestDatabaseConnection:
                 engine = db_conn.get_engine()
                 
                 mock_create_engine.assert_called_once_with(
-                    "sqlite:///test.db",
+                    "sqlite:///./tests/test.db",
                     connect_args={"check_same_thread": False},
                     poolclass=mock_static_pool,
                 )
@@ -60,7 +60,7 @@ class TestDatabaseConnection:
 
     def test_get_engine_caches_engine(self):
         """Test get_engine caches the engine instance."""
-        db_conn = DatabaseConnection("sqlite:///test.db")
+        db_conn = DatabaseConnection("sqlite:///./tests/test.db")
         
         with patch('src.database.connection.create_engine') as mock_create_engine:
             mock_engine = MagicMock()
@@ -74,7 +74,7 @@ class TestDatabaseConnection:
 
     def test_get_session_factory(self):
         """Test get_session_factory creates sessionmaker."""
-        db_conn = DatabaseConnection("sqlite:///test.db")
+        db_conn = DatabaseConnection("sqlite:///./tests/test.db")
         
         with patch('src.database.connection.sessionmaker') as mock_sessionmaker:
             with patch.object(db_conn, 'get_engine') as mock_get_engine:
@@ -94,7 +94,7 @@ class TestDatabaseConnection:
 
     def test_get_session_context_manager(self):
         """Test get_session context manager."""
-        db_conn = DatabaseConnection("sqlite:///test.db")
+        db_conn = DatabaseConnection("sqlite:///./tests/test.db")
         
         mock_session = MagicMock()
         mock_factory = MagicMock(return_value=mock_session)
@@ -110,7 +110,7 @@ class TestDatabaseConnection:
 
     def test_get_session_context_manager_rollback_on_exception(self):
         """Test get_session context manager rolls back on exception."""
-        db_conn = DatabaseConnection("sqlite:///test.db")
+        db_conn = DatabaseConnection("sqlite:///./tests/test.db")
         
         mock_session = MagicMock()
         mock_factory = MagicMock(return_value=mock_session)
@@ -127,7 +127,7 @@ class TestDatabaseConnection:
 
     def test_close_disposes_engine(self):
         """Test close method disposes engine."""
-        db_conn = DatabaseConnection("sqlite:///test.db")
+        db_conn = DatabaseConnection("sqlite:///./tests/test.db")
         
         mock_engine = MagicMock()
         # Set the engine directly to mock it

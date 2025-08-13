@@ -6,14 +6,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from api.main import app, get_db_session
 from database.base import Base
 from database.models.category import Category
 from database.models.spending import Spending
-from api.main import app, get_db_session
-
 
 # Test database setup
-SQLITE_DATABASE_URL = "sqlite:///./test.db"
+SQLITE_DATABASE_URL = "sqlite:///:memory:"
 
 engine = create_engine(
     SQLITE_DATABASE_URL,
@@ -67,11 +66,11 @@ def sample_categories(db_session):
         Category(name="Transport", description="Transportation costs", color="#00FF00"),
         Category(name="Entertainment", description="Fun activities", color="#0000FF"),
     ]
-    
+
     for category in categories:
         db_session.add(category)
     db_session.commit()
-    
+
     return categories
 
 
@@ -80,7 +79,7 @@ def sample_spendings(db_session, sample_categories):
     """Create sample spendings for testing."""
     from datetime import date
     from decimal import Decimal
-    
+
     spendings = [
         Spending(
             description="Grocery shopping",
@@ -91,7 +90,7 @@ def sample_spendings(db_session, sample_categories):
             account="Checking",
             payee="Grocery Store",
             is_income=False,
-            cleared=True
+            cleared=True,
         ),
         Spending(
             description="Bus ticket",
@@ -102,7 +101,7 @@ def sample_spendings(db_session, sample_categories):
             account="Checking",
             payee="Public Transport",
             is_income=False,
-            cleared=True
+            cleared=True,
         ),
         Spending(
             description="Salary",
@@ -113,7 +112,7 @@ def sample_spendings(db_session, sample_categories):
             account="Checking",
             payee="Employer",
             is_income=True,
-            cleared=True
+            cleared=True,
         ),
         Spending(
             description="Movie tickets",
@@ -124,12 +123,12 @@ def sample_spendings(db_session, sample_categories):
             account="Checking",
             payee="Cinema",
             is_income=False,
-            cleared=True
+            cleared=True,
         ),
     ]
-    
+
     for spending in spendings:
         db_session.add(spending)
     db_session.commit()
-    
+
     return spendings
