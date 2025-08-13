@@ -65,7 +65,5 @@ Thumbs.db
 
 # Added
 NOTES.md
-WORKING-WITH-DB.md
-DATA-AND-MIGRATIONS.md
 data/*.csv
-test.db
+tests/test.db
