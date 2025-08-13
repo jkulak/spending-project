@@ -37,6 +37,7 @@ class CSVImporter:
             'success_count': 0,
             'error_count': 0,
             'warning_count': 0,
+            'skipped_count': 0,
             'categories_created': 0,
             'start_time': None,
             'end_time': None
@@ -68,7 +69,7 @@ class CSVImporter:
             self.stats['end_time'] = time.time()
             duration = self.stats['end_time'] - self.stats['start_time']
             
-            print(f"Import completed: {self.stats['success_count']} success, {self.stats['error_count']} errors, {self.stats['categories_created']} categories created in {duration:.1f}s")
+            print(f"Import completed: {self.stats['success_count']} success, {self.stats['error_count']} errors, {self.stats['skipped_count']} skipped duplicates, {self.stats['categories_created']} categories created in {duration:.1f}s")
             
             return result
             
@@ -80,6 +81,7 @@ class CSVImporter:
     def _process_csv_file(self, file_path: str) -> Dict[str, Any]:
         """Process CSV file row by row."""
         errors = []
+        warnings = []
         created_categories = set()
         
         try:
@@ -117,12 +119,17 @@ class CSVImporter:
                                 # Track created categories
                                 if result.get('category_created'):
                                     created_categories.add(result['category_created'])
+                            elif result.get('skipped'):
+                                self.stats['skipped_count'] += 1
                             else:
                                 self.stats['error_count'] += 1
                                 errors.append(f"Row {row_number}: {result['error']}")
                             
                             if result.get('warnings'):
                                 self.stats['warning_count'] += len(result['warnings'])
+                                # Collect warning messages for display
+                                for warning in result['warnings']:
+                                    warnings.append(f"Row {row_number}: {warning}")
                         
                         except Exception as e:
                             self.stats['error_count'] += 1
@@ -140,7 +147,7 @@ class CSVImporter:
         # Determine overall success
         success = self.stats['error_count'] == 0
         
-        return self._create_result(success=success, errors=errors)
+        return self._create_result(success=success, errors=errors, warnings=warnings)
     
     def _find_header_row(self, lines: List[str]) -> Optional[int]:
         """Find the row containing CSV headers."""
@@ -164,6 +171,14 @@ class CSVImporter:
                 return {
                     'success': False,
                     'error': 'Validation failed',
+                    'warnings': validation.warnings
+                }
+            
+            # Check for duplicates before insertion
+            if self._is_duplicate(parsed_data, session):
+                return {
+                    'success': False,
+                    'skipped': True,
                     'warnings': validation.warnings
                 }
             
@@ -235,6 +250,17 @@ class CSVImporter:
         
         return parsed
     
+    def _is_duplicate(self, data: Dict[str, Any], session) -> bool:
+        """Check if a spending record with the same key fields already exists."""
+        existing = session.query(Spending).filter(
+            Spending.amount == data['amount'],
+            Spending.datetime == data['datetime'],
+            Spending.account == data.get('account'),
+            Spending.payee == data.get('payee')
+        ).first()
+        
+        return existing is not None
+    
     def _category_exists(self, category_name: str, session) -> bool:
         """Check if category exists in database."""
         if not category_name:
@@ -273,16 +299,18 @@ class CSVImporter:
         return spending
     
     
-    def _create_result(self, success: bool, errors: List[str] = None) -> Dict[str, Any]:
+    def _create_result(self, success: bool, errors: List[str] = None, warnings: List[str] = None) -> Dict[str, Any]:
         """Create standardized result dictionary."""
         return {
             'success': success,
             'stats': self.stats.copy(),
             'errors': errors or [],
+            'warnings': warnings or [],
             'summary': {
                 'total_processed': self.stats['processed_rows'],
                 'successful': self.stats['success_count'],
                 'failed': self.stats['error_count'],
+                'skipped': self.stats['skipped_count'],
                 'warnings': self.stats['warning_count'],
                 'categories_created': self.stats['categories_created'],
                 'duration_seconds': (

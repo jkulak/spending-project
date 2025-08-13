@@ -102,7 +102,12 @@ with columns: Date&Time, Account, Category, Payee/Place, Amount, Cleared, Note
         
         # Print warnings if any
         if summary['warnings'] > 0:
-            print(f"\\n⚠️  {summary['warnings']} warnings generated (check logs for details)")
+            print(f"\\n⚠️  {summary['warnings']} warnings generated:")
+            for warning in result['warnings'][:10]:  # Show first 10 warnings
+                print(f"  • {warning}")
+            
+            if len(result['warnings']) > 10:
+                print(f"  ... and {len(result['warnings']) - 10} more warnings")
         
         # Exit code based on success
         return 0 if result['success'] else 1

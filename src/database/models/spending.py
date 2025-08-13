@@ -1,7 +1,7 @@
 """Spending model for tracking expenses."""
 
 from datetime import datetime, UTC
-from sqlalchemy import Column, String, Numeric, Text, DateTime, Boolean
+from sqlalchemy import Column, String, Numeric, Text, DateTime, Boolean, UniqueConstraint
 
 from ..base import BaseModel
 
@@ -21,6 +21,12 @@ class Spending(BaseModel):
     payee = Column(String(200), nullable=True, index=True)
     is_income = Column(Boolean, default=False, nullable=False, index=True)
     cleared = Column(Boolean, default=True, nullable=False)
+    
+    # Add unique constraint to prevent duplicates
+    __table_args__ = (
+        UniqueConstraint('amount', 'datetime', 'account', 'payee', 
+                        name='uix_spending_duplicate_check'),
+    )
     
     def __repr__(self):
         return f"<Spending(id={self.id}, amount={self.amount}, category='{self.category}')>"
