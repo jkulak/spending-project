@@ -1,16 +1,12 @@
-"""Data validation utilities for CSV import with warning logs."""
+"""Data validation utilities for CSV import."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Dict, List, Optional, Any
 
-import structlog
-
-logger = structlog.get_logger(__name__)
-
 
 class ValidationResult:
-    """Result of field validation with logging context."""
+    """Result of field validation."""
     
     def __init__(self, is_valid: bool, value: Any = None, warnings: List[str] = None):
         self.is_valid = is_valid
@@ -19,14 +15,13 @@ class ValidationResult:
 
 
 class SpendingValidator:
-    """Validator for spending record data with comprehensive logging."""
+    """Validator for spending record data."""
     
     # Required fields that must have values
-    REQUIRED_FIELDS = {'description', 'amount', 'date'}
+    REQUIRED_FIELDS = {'amount', 'datetime'}
     
     # Field length limits
     FIELD_LIMITS = {
-        'description': 255,
         'category': 100,
         'account': 100,
         'payee': 200,
@@ -38,7 +33,7 @@ class SpendingValidator:
     
     @classmethod
     def validate_record(cls, record_data: Dict[str, Any], row_number: int) -> ValidationResult:
-        """Validate a complete spending record with logging.
+        """Validate a complete spending record.
         
         Args:
             record_data: Dictionary of field values
@@ -50,12 +45,6 @@ class SpendingValidator:
         warnings = []
         is_valid = True
         
-        logger.debug(
-            "validation_started",
-            row_number=row_number,
-            fields_to_validate=list(record_data.keys())
-        )
-        
         # Check required fields
         missing_fields = []
         for field in cls.REQUIRED_FIELDS:
@@ -64,21 +53,12 @@ class SpendingValidator:
                 is_valid = False
         
         if missing_fields:
-            logger.error(
-                "required_fields_missing",
-                row_number=row_number,
-                missing_fields=missing_fields,
-                available_fields=list(record_data.keys())
-            )
+            pass  # Fields are handled by individual validators
         
         # Validate individual fields
         field_results = {}
         
-        # Validate description
-        if 'description' in record_data:
-            field_results['description'] = cls._validate_description(
-                record_data['description'], row_number
-            )
+        # Description field removed
         
         # Validate amount
         if 'amount' in record_data:
@@ -86,10 +66,10 @@ class SpendingValidator:
                 record_data['amount'], row_number
             )
         
-        # Validate date
-        if 'date' in record_data:
-            field_results['date'] = cls._validate_date(
-                record_data['date'], row_number
+        # Validate datetime
+        if 'datetime' in record_data:
+            field_results['datetime'] = cls._validate_datetime(
+                record_data['datetime'], row_number
             )
         
         # Validate optional fields
@@ -105,46 +85,10 @@ class SpendingValidator:
                 is_valid = False
             warnings.extend(result.warnings)
         
-        # Log validation summary
-        if is_valid:
-            logger.info(
-                "record_validation_passed",
-                row_number=row_number,
-                warnings_count=len(warnings)
-            )
-        else:
-            logger.warning(
-                "record_validation_failed",
-                row_number=row_number,
-                failed_fields=[f for f, r in field_results.items() if not r.is_valid],
-                warnings_count=len(warnings)
-            )
         
         return ValidationResult(is_valid, record_data, warnings)
     
-    @classmethod
-    def _validate_description(cls, value: str, row_number: int) -> ValidationResult:
-        """Validate description field."""
-        warnings = []
-        
-        if not value or not value.strip():
-            logger.warning(
-                "empty_description",
-                row_number=row_number,
-                value=value
-            )
-            return ValidationResult(False, value, ["Description cannot be empty"])
-        
-        if len(value) > cls.FIELD_LIMITS['description']:
-            warnings.append(f"Description too long ({len(value)} > {cls.FIELD_LIMITS['description']})")
-            logger.warning(
-                "description_too_long",
-                row_number=row_number,
-                length=len(value),
-                max_length=cls.FIELD_LIMITS['description']
-            )
-        
-        return ValidationResult(True, value, warnings)
+    # _validate_description method removed
     
     @classmethod
     def _validate_amount(cls, value: Decimal, row_number: int) -> ValidationResult:
@@ -152,84 +96,42 @@ class SpendingValidator:
         warnings = []
         
         if value is None:
-            logger.warning(
-                "null_amount",
-                row_number=row_number
-            )
             return ValidationResult(False, value, ["Amount cannot be null"])
         
         # Check if amount is zero
         if value == 0:
             warnings.append("Zero amount detected")
-            logger.warning(
-                "zero_amount",
-                row_number=row_number,
-                value=str(value)
-            )
         
         # Check amount limits
         abs_amount = abs(value)
         if abs_amount < cls.MIN_AMOUNT:
             warnings.append(f"Very small amount: {value}")
-            logger.warning(
-                "very_small_amount",
-                row_number=row_number,
-                value=str(value),
-                min_amount=str(cls.MIN_AMOUNT)
-            )
         
         if abs_amount > cls.MAX_AMOUNT:
-            logger.error(
-                "amount_too_large",
-                row_number=row_number,
-                value=str(value),
-                max_amount=str(cls.MAX_AMOUNT)
-            )
             return ValidationResult(False, value, [f"Amount too large: {value}"])
         
         # Log very large amounts as warnings
         if abs_amount > Decimal('10000.00'):
             warnings.append(f"Large amount detected: {value}")
-            logger.warning(
-                "large_amount_detected",
-                row_number=row_number,
-                value=str(value)
-            )
         
         return ValidationResult(True, value, warnings)
     
     @classmethod
-    def _validate_date(cls, value: date, row_number: int) -> ValidationResult:
-        """Validate date field."""
+    def _validate_datetime(cls, value: datetime, row_number: int) -> ValidationResult:
+        """Validate datetime field."""
         warnings = []
         
         if value is None:
-            logger.warning(
-                "null_date",
-                row_number=row_number
-            )
-            return ValidationResult(False, value, ["Date cannot be null"])
+            return ValidationResult(False, value, ["Datetime cannot be null"])
         
-        # Check if date is in the future
-        today = date.today()
-        if value > today:
-            warnings.append(f"Future date: {value}")
-            logger.warning(
-                "future_date",
-                row_number=row_number,
-                date=value.isoformat(),
-                today=today.isoformat()
-            )
+        # Check if datetime is in the future
+        now = datetime.now(value.tzinfo if value.tzinfo else None)
+        if value > now:
+            warnings.append(f"Future datetime: {value}")
         
-        # Check if date is very old (more than 10 years ago)
-        if (today - value).days > 3650:
-            warnings.append(f"Very old date: {value}")
-            logger.warning(
-                "very_old_date",
-                row_number=row_number,
-                date=value.isoformat(),
-                days_ago=(today - value).days
-            )
+        # Check if datetime is very old (more than 10 years ago)
+        if (now - value).days > 3650:
+            warnings.append(f"Very old datetime: {value}")
         
         return ValidationResult(True, value, warnings)
     
@@ -242,22 +144,10 @@ class SpendingValidator:
             max_length = cls.FIELD_LIMITS[field_name]
             if len(value) > max_length:
                 warnings.append(f"{field_name} too long ({len(value)} > {max_length})")
-                logger.warning(
-                    "text_field_too_long",
-                    row_number=row_number,
-                    field_name=field_name,
-                    length=len(value),
-                    max_length=max_length
-                )
         
         # Check for suspicious patterns
         if field_name == 'category' and len(value.strip()) == 0:
             warnings.append("Empty category")
-            logger.warning(
-                "empty_category",
-                row_number=row_number,
-                value=value
-            )
         
         return ValidationResult(True, value, warnings)
 
@@ -283,18 +173,15 @@ class ImportValidator:
         
         # Check file exists
         if not os.path.exists(file_path):
-            logger.error("file_not_found", file_path=file_path)
             return ValidationResult(False, None, ["File not found"])
         
         # Check file size
         file_size = os.path.getsize(file_path)
         if file_size == 0:
-            logger.error("empty_file", file_path=file_path)
             return ValidationResult(False, None, ["File is empty"])
         
         if file_size > 50 * 1024 * 1024:  # 50MB
             warnings.append(f"Large file: {file_size / 1024 / 1024:.1f}MB")
-            logger.warning("large_file_detected", file_path=file_path, size_mb=file_size / 1024 / 1024)
         
         # Try to read first few lines
         try:
@@ -316,28 +203,14 @@ class ImportValidator:
                         break
                 
                 if not header_line:
-                    logger.error("no_header_found", file_path=file_path, first_lines=lines[:5])
                     return ValidationResult(False, None, ["Could not find header row"])
                 
-                logger.info(
-                    "header_found",
-                    file_path=file_path,
-                    header_row=header_row_num,
-                    header_line=header_line
-                )
-                
         except UnicodeDecodeError as e:
-            logger.error("encoding_error", file_path=file_path, error=str(e))
             return ValidationResult(False, None, ["File encoding error"])
         except Exception as e:
-            logger.error("file_read_error", file_path=file_path, error=str(e))
             return ValidationResult(False, None, [f"File read error: {e}"])
         
-        logger.info(
-            "file_structure_valid",
-            file_path=file_path,
-            file_size_mb=file_size / 1024 / 1024,
-            warnings_count=len(warnings)
-        )
+        if warnings:
+            print(f"File validation warnings: {', '.join(warnings)}")
         
         return ValidationResult(True, {"file_size": file_size, "header_row": header_row_num}, warnings)

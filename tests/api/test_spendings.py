@@ -1,7 +1,7 @@
 """Tests for spendings API endpoints."""
 
 import pytest
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 
@@ -13,8 +13,10 @@ def test_get_spendings_basic(client, sample_spendings):
     data = response.json()
     assert len(data) == 4
     
-    # Check that spendings are sorted by date descending by default
-    dates = [spending["date"] for spending in data]
+    # Check that spendings are sorted by datetime descending by default
+    datetimes = [spending["datetime"] for spending in data]
+    # Just check the date portion since exact time may vary
+    dates = [dt.split('T')[0] for dt in datetimes]
     assert dates == ["2024-01-20", "2024-01-16", "2024-01-15", "2024-01-01"]
 
 
@@ -50,7 +52,7 @@ def test_get_spendings_filter_by_category(client, sample_spendings):
     data = response.json()
     assert len(data) == 1
     assert data[0]["category"] == "Food"
-    assert data[0]["description"] == "Grocery shopping"
+    assert data[0]["payee"] == "Grocery Store"
 
 
 def test_get_spendings_filter_by_income(client, sample_spendings):
@@ -81,7 +83,9 @@ def test_get_spendings_filter_by_date_range(client, sample_spendings):
     data = response.json()
     assert len(data) == 2
     
-    dates = [spending["date"] for spending in data]
+    # Check datetime field exists and contains expected dates
+    datetimes = [spending["datetime"] for spending in data]
+    dates = [dt.split('T')[0] for dt in datetimes]
     assert "2024-01-15" in dates
     assert "2024-01-16" in dates
 
@@ -154,7 +158,7 @@ def test_get_spending_by_id(client, sample_spendings):
     
     data = response.json()
     assert data["id"] == first_spending["id"]
-    assert data["description"] == first_spending["description"]
+    assert data["payee"] == first_spending["payee"]
     assert data["amount"] == first_spending["amount"]
 
 
@@ -189,7 +193,7 @@ def test_spendings_response_structure(client, sample_spendings):
     
     # Check required fields
     required_fields = [
-        "id", "description", "amount", "category", "date", "notes",
+        "id", "amount", "category", "datetime", "notes",
         "account", "payee", "is_income", "cleared", "created_at", "updated_at"
     ]
     for field in required_fields:
@@ -197,10 +201,10 @@ def test_spendings_response_structure(client, sample_spendings):
     
     # Check data types
     assert isinstance(spending["id"], int)
-    assert isinstance(spending["description"], str)
+    assert spending["payee"] is None or isinstance(spending["payee"], str)
     assert isinstance(spending["amount"], str)  # Decimal as string
     assert isinstance(spending["category"], str)
-    assert isinstance(spending["date"], str)
+    assert isinstance(spending["datetime"], str)
     assert spending["notes"] is None or isinstance(spending["notes"], str)
     assert isinstance(spending["account"], str)
     assert isinstance(spending["payee"], str)
@@ -210,8 +214,12 @@ def test_spendings_response_structure(client, sample_spendings):
     assert isinstance(spending["updated_at"], str)
 
 
-def test_get_spendings_date_format_validation(client, sample_spendings):
-    """Test date format validation in filters."""
-    # Invalid date format should still work (FastAPI will try to parse)
+def test_get_spendings_datetime_format_validation(client, sample_spendings):
+    """Test datetime format validation in filters."""
+    # Invalid datetime format should return validation error
+    response = client.get("/spendings?datetime_from=invalid-datetime")
+    assert response.status_code == 422  # Validation error
+    
+    # Test legacy date support still works
     response = client.get("/spendings?date_from=invalid-date")
     assert response.status_code == 422  # Validation error

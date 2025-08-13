@@ -1,7 +1,7 @@
 """FastAPI application for spendings tracker."""
 
 from typing import List, Optional
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import FastAPI, HTTPException, Depends, Query
@@ -81,12 +81,14 @@ def get_category(category_id: int, db: Session = Depends(get_db_session)):
 
 @app.get("/spendings", response_model=List[dict])
 def get_spendings(
-    sort_by: str = Query("date", description="Sort by: date, amount, description, category, created_at"),
+    sort_by: str = Query("datetime", description="Sort by: datetime, amount, category, created_at"),
     order: str = Query("desc", description="Sort order: asc, desc"),
     limit: int = Query(100, description="Maximum number of results"),
     offset: int = Query(0, description="Number of results to skip"),
-    date_from: Optional[date] = Query(None, description="Filter by date from (YYYY-MM-DD)"),
-    date_to: Optional[date] = Query(None, description="Filter by date to (YYYY-MM-DD)"),
+    datetime_from: Optional[datetime] = Query(None, description="Filter by datetime from (YYYY-MM-DD HH:MM:SS)"),
+    datetime_to: Optional[datetime] = Query(None, description="Filter by datetime to (YYYY-MM-DD HH:MM:SS)"),
+    date_from: Optional[date] = Query(None, description="Filter by date from (YYYY-MM-DD) - legacy support"),
+    date_to: Optional[date] = Query(None, description="Filter by date to (YYYY-MM-DD) - legacy support"),
     category: Optional[str] = Query(None, description="Filter by category name"),
     is_income: Optional[bool] = Query(None, description="Filter by income/expense"),
     account: Optional[str] = Query(None, description="Filter by account"),
@@ -95,16 +97,23 @@ def get_spendings(
     db: Session = Depends(get_db_session)
 ):
     """Get all spendings with sorting, filtering, and pagination."""
-    valid_fields = ["date", "amount", "description", "category", "created_at", "updated_at", "account", "payee", "is_income"]
+    valid_fields = ["datetime", "amount", "category", "created_at", "updated_at", "account", "payee", "is_income"]
     sort_params = parse_sort_params(sort_by, order, valid_fields)
     
     query = db.query(Spending)
     
     # Apply filters
-    if date_from:
-        query = query.filter(Spending.date >= date_from)
-    if date_to:
-        query = query.filter(Spending.date <= date_to)
+    if datetime_from:
+        query = query.filter(Spending.datetime >= datetime_from)
+    if datetime_to:
+        query = query.filter(Spending.datetime <= datetime_to)
+    # Legacy date support - convert date to datetime range
+    if date_from and not datetime_from:
+        from datetime import time
+        query = query.filter(Spending.datetime >= datetime.combine(date_from, time.min))
+    if date_to and not datetime_to:
+        from datetime import time
+        query = query.filter(Spending.datetime <= datetime.combine(date_to, time.max))
     if category:
         query = query.filter(Spending.category == category)
     if is_income is not None:

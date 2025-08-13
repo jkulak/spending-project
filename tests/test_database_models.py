@@ -1,7 +1,7 @@
 """Tests for database models."""
 
 import pytest
-from datetime import datetime, date
+from datetime import datetime, date, UTC
 from decimal import Decimal
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -30,10 +30,9 @@ class TestDatabaseModels:
     def test_spending_model_creation(self, session):
         """Test creating a spending model."""
         spending = Spending(
-            description="Coffee",
             amount=Decimal("4.50"),
             category="Food",
-            date=date.today(),
+            datetime=datetime(2024, 1, 15, 10, 30, 0, tzinfo=UTC),
             notes="Morning coffee"
         )
         
@@ -42,7 +41,6 @@ class TestDatabaseModels:
         
         # Verify the spending was created
         retrieved_spending = session.query(Spending).first()
-        assert retrieved_spending.description == "Coffee"
         assert retrieved_spending.amount == Decimal("4.50")
         assert retrieved_spending.category == "Food"
         assert retrieved_spending.notes == "Morning coffee"
@@ -53,7 +51,6 @@ class TestDatabaseModels:
     def test_spending_model_required_fields(self, session):
         """Test spending model with only required fields."""
         spending = Spending(
-            description="Gas",
             amount=Decimal("45.00")
         )
         
@@ -61,24 +58,23 @@ class TestDatabaseModels:
         session.commit()
         
         retrieved_spending = session.query(Spending).first()
-        assert retrieved_spending.description == "Gas"
         assert retrieved_spending.amount == Decimal("45.00")
         assert retrieved_spending.category is None
         assert retrieved_spending.notes is None
-        assert retrieved_spending.date is not None  # Should have default
+        assert retrieved_spending.datetime is not None  # Should have default
 
     def test_spending_model_to_dict(self):
         """Test spending model to_dict method."""
         spending = Spending(
-            description="Lunch",
             amount=Decimal("12.99"),
             category="Food",
+            datetime=datetime(2024, 1, 15, 19, 30, 0, tzinfo=UTC),
             notes="Nice restaurant"
         )
         
         spending_dict = spending.to_dict()
         
-        assert spending_dict['description'] == "Lunch"
+        assert spending_dict['category'] == "Food"
         assert spending_dict['amount'] == Decimal("12.99")
         assert spending_dict['category'] == "Food"
         assert spending_dict['notes'] == "Nice restaurant"
@@ -87,14 +83,14 @@ class TestDatabaseModels:
         """Test spending model string representation."""
         spending = Spending(
             id=1,
-            description="Test",
-            amount=Decimal("10.00")
+            amount=Decimal("10.00"),
+            category="Test Category"
         )
         
         repr_str = repr(spending)
         assert "Spending" in repr_str
         assert "id=1" in repr_str
-        assert "description='Test'" in repr_str
+        assert "category='Test Category'" in repr_str
         assert "amount=10.00" in repr_str
 
     def test_category_model_creation(self, session):

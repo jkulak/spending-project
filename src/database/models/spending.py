@@ -1,7 +1,7 @@
 """Spending model for tracking expenses."""
 
 from datetime import datetime, UTC
-from sqlalchemy import Column, String, Numeric, Text, Date, Boolean
+from sqlalchemy import Column, String, Numeric, Text, DateTime, Boolean
 
 from ..base import BaseModel
 
@@ -11,10 +11,9 @@ class Spending(BaseModel):
     
     __tablename__ = "spendings"
     
-    description = Column(String(255), nullable=False, index=True)
     amount = Column(Numeric(10, 2), nullable=False)
     category = Column(String(100), nullable=True, index=True)
-    date = Column(Date, nullable=False, default=lambda: datetime.now(UTC).date(), index=True)
+    datetime = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC), index=True)
     notes = Column(Text, nullable=True)
     
     # Additional fields for import data
@@ -24,4 +23,4 @@ class Spending(BaseModel):
     cleared = Column(Boolean, default=True, nullable=False)
     
     def __repr__(self):
-        return f"<Spending(id={self.id}, description='{self.description}', amount={self.amount})>"
+        return f"<Spending(id={self.id}, amount={self.amount}, category='{self.category}')>"

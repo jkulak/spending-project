@@ -1,23 +1,17 @@
-"""Main CSV importer with comprehensive logging."""
+"""Main CSV importer."""
 
 import csv
-import os
 import time
 from typing import Dict, List, Optional, Any
-from decimal import Decimal
-
-import structlog
 
 from database import db
 from database.models import Spending, Category
 from .parsers import CurrencyParser, DateParser, TextCleaner, BooleanParser
 from .validators import SpendingValidator, ImportValidator
 
-logger = structlog.get_logger(__name__)
-
 
 class CSVImporter:
-    """CSV importer for personal expense data with extensive logging."""
+    """CSV importer for personal expense data."""
     
     # Expected CSV columns mapping
     COLUMN_MAPPING = {
@@ -30,15 +24,13 @@ class CSVImporter:
         'Note': 'notes'
     }
     
-    def __init__(self, auto_create_categories: bool = True, progress_interval: int = 100):
+    def __init__(self, auto_create_categories: bool = True):
         """Initialize CSV importer.
         
         Args:
             auto_create_categories: Whether to auto-create missing categories
-            progress_interval: How often to log progress (every N rows)
         """
         self.auto_create_categories = auto_create_categories
-        self.progress_interval = progress_interval
         self.stats = {
             'total_rows': 0,
             'processed_rows': 0,
@@ -49,12 +41,6 @@ class CSVImporter:
             'start_time': None,
             'end_time': None
         }
-        
-        logger.info(
-            "importer_initialized",
-            auto_create_categories=auto_create_categories,
-            progress_interval=progress_interval
-        )
     
     def import_file(self, file_path: str) -> Dict[str, Any]:
         """Import CSV file with comprehensive logging and error handling.
@@ -65,7 +51,6 @@ class CSVImporter:
         Returns:
             Dictionary with import statistics and results
         """
-        logger.info("import_started", file_path=file_path)
         self.stats['start_time'] = time.time()
         
         try:
@@ -75,11 +60,6 @@ class CSVImporter:
             )
             
             if not file_validation.is_valid:
-                logger.critical(
-                    "file_validation_failed",
-                    file_path=file_path,
-                    errors=file_validation.warnings
-                )
                 return self._create_result(success=False, errors=file_validation.warnings)
             
             # Process the file
@@ -88,23 +68,13 @@ class CSVImporter:
             self.stats['end_time'] = time.time()
             duration = self.stats['end_time'] - self.stats['start_time']
             
-            logger.info(
-                "import_completed",
-                file_path=file_path,
-                duration_seconds=round(duration, 2),
-                **self.stats
-            )
+            print(f"Import completed: {self.stats['success_count']} success, {self.stats['error_count']} errors, {self.stats['categories_created']} categories created in {duration:.1f}s")
             
             return result
             
         except Exception as e:
             self.stats['end_time'] = time.time()
-            logger.critical(
-                "import_failed_unexpectedly",
-                file_path=file_path,
-                error=str(e),
-                error_type=type(e).__name__
-            )
+            print(f"Import failed: {e}")
             return self._create_result(success=False, errors=[f"Unexpected error: {e}"])
     
     def _process_csv_file(self, file_path: str) -> Dict[str, Any]:
@@ -121,19 +91,11 @@ class CSVImporter:
                 header_row_idx = self._find_header_row(all_lines)
                 if header_row_idx is None:
                     error_msg = "Could not find header row in CSV"
-                    logger.error("header_not_found", file_path=file_path)
                     return self._create_result(success=False, errors=[error_msg])
                 
                 # Calculate data rows
                 data_lines = all_lines[header_row_idx + 1:]
                 self.stats['total_rows'] = len(data_lines)
-                
-                logger.info(
-                    "csv_structure_analyzed",
-                    file_path=file_path,
-                    header_row=header_row_idx,
-                    total_data_rows=self.stats['total_rows']
-                )
                 
                 # Reset file pointer and skip to header
                 csvfile.seek(0)
@@ -161,42 +123,22 @@ class CSVImporter:
                             
                             if result.get('warnings'):
                                 self.stats['warning_count'] += len(result['warnings'])
-                            
-                            # Log progress
-                            if row_number % self.progress_interval == 0:
-                                self._log_progress(row_number)
                         
                         except Exception as e:
                             self.stats['error_count'] += 1
                             error_msg = f"Row {row_number}: Unexpected error: {str(e)}"
                             errors.append(error_msg)
-                            logger.error(
-                                "row_processing_failed",
-                                row_number=row_number,
-                                error=str(e),
-                                error_type=type(e).__name__
-                            )
                     
-                    # Final progress log
-                    self._log_progress(self.stats['processed_rows'], final=True)
                     
         except UnicodeDecodeError as e:
-            logger.error("file_encoding_error", file_path=file_path, error=str(e))
             return self._create_result(success=False, errors=[f"File encoding error: {e}"])
         except Exception as e:
-            logger.error("file_processing_error", file_path=file_path, error=str(e))
             return self._create_result(success=False, errors=[f"File processing error: {e}"])
         
         self.stats['categories_created'] = len(created_categories)
         
         # Determine overall success
         success = self.stats['error_count'] == 0
-        if not success and self.stats['success_count'] > 0:
-            logger.warning(
-                "partial_import_success",
-                success_count=self.stats['success_count'],
-                error_count=self.stats['error_count']
-            )
         
         return self._create_result(success=success, errors=errors)
     
@@ -204,13 +146,11 @@ class CSVImporter:
         """Find the row containing CSV headers."""
         for i, line in enumerate(lines):
             if 'Date&Time' in line and 'Amount' in line:
-                logger.debug("header_row_found", row_index=i, header_content=line.strip())
                 return i
         return None
     
     def _process_row(self, row: Dict[str, str], row_number: int, session) -> Dict[str, Any]:
         """Process a single CSV row."""
-        logger.debug("processing_row", row_number=row_number, raw_data=dict(row))
         
         try:
             # Parse row data
@@ -237,14 +177,6 @@ class CSVImporter:
             # Create spending record
             spending = self._create_spending_record(parsed_data, session)
             
-            logger.debug(
-                "row_processed_successfully",
-                row_number=row_number,
-                spending_id=spending.id,
-                amount=str(spending.amount),
-                category=spending.category
-            )
-            
             result = {
                 'success': True,
                 'spending_id': spending.id,
@@ -257,47 +189,28 @@ class CSVImporter:
             return result
             
         except Exception as e:
-            logger.error(
-                "row_processing_error",
-                row_number=row_number,
-                error=str(e),
-                error_type=type(e).__name__
-            )
             return {'success': False, 'error': str(e)}
     
     def _parse_row_data(self, row: Dict[str, str], row_number: int) -> Optional[Dict[str, Any]]:
         """Parse raw CSV row data into structured format."""
         parsed = {}
         
-        # Parse date
-        date_raw = row.get('Date&Time', '')
-        parsed['date'] = DateParser.parse_date(date_raw, row_number)
-        if not parsed['date']:
-            logger.error("date_parsing_failed", row_number=row_number, raw_date=date_raw)
+        # Parse datetime
+        datetime_raw = row.get('Date&Time', '')
+        parsed['datetime'] = DateParser.parse_datetime(datetime_raw, row_number)
+        if not parsed['datetime']:
             return None
         
         # Parse amount
         amount_raw = row.get('Amount', '')
         parsed['amount'] = CurrencyParser.parse_amount(amount_raw, row_number)
         if parsed['amount'] is None:
-            logger.error("amount_parsing_failed", row_number=row_number, raw_amount=amount_raw)
             return None
         
         # Determine if this is income
         parsed['is_income'] = parsed['amount'] > 0
         
-        # Parse text fields
-        parsed['description'] = TextCleaner.clean_text(
-            row.get('Payee/Place', ''), 'description', 255, row_number
-        )
-        
-        # If description is empty, try to use category or account
-        if not parsed['description']:
-            parsed['description'] = (
-                row.get('Category', '') or 
-                row.get('Account', '') or 
-                'Imported expense'
-            )[:255]
+        # Parse text fields (description field removed)
         
         parsed['category'] = TextCleaner.clean_text(
             row.get('Category', ''), 'category', 100, row_number
@@ -312,7 +225,7 @@ class CSVImporter:
         )
         
         parsed['notes'] = TextCleaner.clean_text(
-            row.get('Note', ''), 'notes', None, row_number
+            row.get('Note', ''), 'notes', 1000, row_number
         )
         
         # Parse boolean fields
@@ -339,22 +252,14 @@ class CSVImporter:
         session.add(category)
         session.flush()  # Get ID without committing
         
-        logger.info(
-            "category_created",
-            category_name=category_name,
-            category_id=category.id,
-            auto_created=True
-        )
-        
         return category_name
     
     def _create_spending_record(self, data: Dict[str, Any], session) -> Spending:
         """Create spending record in database."""
         spending = Spending(
-            description=data['description'],
             amount=data['amount'],
             category=data.get('category'),
-            date=data['date'],
+            datetime=data['datetime'],
             notes=data.get('notes'),
             account=data.get('account'),
             payee=data.get('payee'),
@@ -367,22 +272,6 @@ class CSVImporter:
         
         return spending
     
-    def _log_progress(self, current_row: int, final: bool = False) -> None:
-        """Log import progress."""
-        if self.stats['total_rows'] > 0:
-            percentage = (current_row / self.stats['total_rows']) * 100
-        else:
-            percentage = 0
-        
-        logger.info(
-            "import_progress" if not final else "import_progress_final",
-            current_row=current_row,
-            total_rows=self.stats['total_rows'],
-            percentage=round(percentage, 1),
-            success_count=self.stats['success_count'],
-            error_count=self.stats['error_count'],
-            warning_count=self.stats['warning_count']
-        )
     
     def _create_result(self, success: bool, errors: List[str] = None) -> Dict[str, Any]:
         """Create standardized result dictionary."""

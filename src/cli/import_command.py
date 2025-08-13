@@ -1,14 +1,10 @@
-"""CLI command for CSV import with comprehensive logging."""
+"""CLI command for CSV import."""
 
 import argparse
 import sys
 from pathlib import Path
 
-import structlog
-
 from importers import CSVImporter
-
-logger = structlog.get_logger(__name__)
 
 
 def main():
@@ -20,7 +16,7 @@ def main():
 Examples:
   python -m cli.import_command data.csv
   python -m cli.import_command --no-auto-categories data.csv
-  python -m cli.import_command --progress 50 large_file.csv
+  python -m cli.import_command --dry-run data.csv
 
 The CSV file should have the format exported from expense tracking apps
 with columns: Date&Time, Account, Category, Payee/Place, Amount, Cleared, Note
@@ -38,12 +34,6 @@ with columns: Date&Time, Account, Category, Payee/Place, Amount, Cleared, Note
         help='Do not automatically create missing categories'
     )
     
-    parser.add_argument(
-        '--progress',
-        type=int,
-        default=100,
-        help='Progress reporting interval (default: 100 rows)'
-    )
     
     parser.add_argument(
         '--dry-run',
@@ -56,45 +46,29 @@ with columns: Date&Time, Account, Category, Payee/Place, Amount, Cleared, Note
     # Validate file exists
     file_path = Path(args.file_path)
     if not file_path.exists():
-        logger.error("file_not_found", file_path=str(file_path))
         print(f"Error: File not found: {file_path}")
         sys.exit(1)
     
     if not file_path.is_file():
-        logger.error("path_not_file", file_path=str(file_path))
         print(f"Error: Path is not a file: {file_path}")
         sys.exit(1)
     
     # Configure importer
     auto_create_categories = not args.no_auto_categories
     
-    logger.info(
-        "import_command_started",
-        file_path=str(file_path),
-        auto_create_categories=auto_create_categories,
-        progress_interval=args.progress,
-        dry_run=args.dry_run
-    )
-    
     print(f"Starting import of: {file_path}")
     print(f"Auto-create categories: {auto_create_categories}")
-    print(f"Progress interval: {args.progress} rows")
     
     if args.dry_run:
         print("DRY RUN MODE - No data will be imported")
-        logger.warning("dry_run_mode_enabled")
     
     try:
         # Create and run importer
-        importer = CSVImporter(
-            auto_create_categories=auto_create_categories,
-            progress_interval=args.progress
-        )
+        importer = CSVImporter(auto_create_categories=auto_create_categories)
         
         if args.dry_run:
             # For dry run, we could implement a validation-only mode
             print("\\nDry run mode not yet implemented - would validate file structure and data")
-            logger.info("dry_run_completed", file_path=str(file_path))
             return 0
         
         # Run actual import
@@ -118,7 +92,6 @@ with columns: Date&Time, Account, Category, Payee/Place, Amount, Cleared, Note
         
         if result['success']:
             print("\\n✅ Import completed successfully!")
-            logger.info("import_command_completed_successfully", **summary)
         else:
             print("\\n❌ Import completed with errors:")
             for error in result['errors'][:10]:  # Show first 10 errors
@@ -126,12 +99,6 @@ with columns: Date&Time, Account, Category, Payee/Place, Amount, Cleared, Note
             
             if len(result['errors']) > 10:
                 print(f"  ... and {len(result['errors']) - 10} more errors")
-            
-            logger.error(
-                "import_command_completed_with_errors",
-                error_count=len(result['errors']),
-                **summary
-            )
         
         # Print warnings if any
         if summary['warnings'] > 0:
@@ -141,16 +108,9 @@ with columns: Date&Time, Account, Category, Payee/Place, Amount, Cleared, Note
         return 0 if result['success'] else 1
         
     except KeyboardInterrupt:
-        logger.warning("import_interrupted_by_user")
         print("\\n\\nImport interrupted by user")
         return 130
     except Exception as e:
-        logger.critical(
-            "import_command_failed",
-            error=str(e),
-            error_type=type(e).__name__,
-            file_path=str(file_path)
-        )
         print(f"\\nUnexpected error: {e}")
         return 1
 

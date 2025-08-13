@@ -77,15 +77,14 @@ def sample_categories(db_session):
 @pytest.fixture
 def sample_spendings(db_session, sample_categories):
     """Create sample spendings for testing."""
-    from datetime import date
+    from datetime import date, datetime, UTC
     from decimal import Decimal
 
     spendings = [
         Spending(
-            description="Grocery shopping",
             amount=Decimal("-45.67"),
             category="Food",
-            date=date(2024, 1, 15),
+            datetime=datetime(2024, 1, 15, 10, 30, 0, tzinfo=UTC),
             notes="Weekly groceries",
             account="Checking",
             payee="Grocery Store",
@@ -93,10 +92,9 @@ def sample_spendings(db_session, sample_categories):
             cleared=True,
         ),
         Spending(
-            description="Bus ticket",
             amount=Decimal("-5.50"),
             category="Transport",
-            date=date(2024, 1, 16),
+            datetime=datetime(2024, 1, 16, 8, 45, 0, tzinfo=UTC),
             notes="Daily commute",
             account="Checking",
             payee="Public Transport",
@@ -104,10 +102,9 @@ def sample_spendings(db_session, sample_categories):
             cleared=True,
         ),
         Spending(
-            description="Salary",
             amount=Decimal("2500.00"),
             category="Salary",
-            date=date(2024, 1, 1),
+            datetime=datetime(2024, 1, 1, 9, 0, 0, tzinfo=UTC),
             notes="Monthly salary",
             account="Checking",
             payee="Employer",
@@ -115,10 +112,9 @@ def sample_spendings(db_session, sample_categories):
             cleared=True,
         ),
         Spending(
-            description="Movie tickets",
             amount=Decimal("-25.00"),
             category="Entertainment",
-            date=date(2024, 1, 20),
+            datetime=datetime(2024, 1, 20, 19, 30, 0, tzinfo=UTC),
             notes="Weekend movie",
             account="Checking",
             payee="Cinema",
