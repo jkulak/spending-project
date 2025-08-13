@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Any
 
 from database import db
 from database.models import Spending, Category
-from .parsers import CurrencyParser, DateParser, TextCleaner, BooleanParser
+from .parsers import CurrencyParser, CurrencyCodeParser, DateParser, TextCleaner, BooleanParser
 from .validators import SpendingValidator, ImportValidator
 
 
@@ -20,6 +20,7 @@ class CSVImporter:
         'Category': 'category',
         'Payee/Place': 'payee',
         'Amount': 'amount',
+        'Currency': 'currency',  # Optional currency column
         'Cleared': 'cleared',
         'Note': 'notes'
     }
@@ -55,9 +56,10 @@ class CSVImporter:
         self.stats['start_time'] = time.time()
         
         try:
-            # Validate file structure
+            # Validate file structure (Currency column is optional)
+            required_columns = [col for col in self.COLUMN_MAPPING.keys() if col != 'Currency']
             file_validation = ImportValidator.validate_file_structure(
-                file_path, list(self.COLUMN_MAPPING.keys())
+                file_path, required_columns
             )
             
             if not file_validation.is_valid:
@@ -216,9 +218,10 @@ class CSVImporter:
         if not parsed['datetime']:
             return None
         
-        # Parse amount
+        # Parse amount and detect currency
         amount_raw = row.get('Amount', '')
-        parsed['amount'] = CurrencyParser.parse_amount(amount_raw, row_number)
+        parsed_amount, detected_currency = CurrencyParser.parse_amount_with_currency(amount_raw, row_number)
+        parsed['amount'] = parsed_amount
         if parsed['amount'] is None:
             return None
         
@@ -247,6 +250,20 @@ class CSVImporter:
         parsed['cleared'] = BooleanParser.parse_boolean(
             row.get('Cleared', ''), 'cleared', True, row_number
         )
+        
+        # Parse currency code - use detected currency from amount or Currency column
+        currency_from_column = row.get('Currency', '')
+        if currency_from_column:
+            # If there's a separate Currency column, use it
+            parsed['currency'] = CurrencyCodeParser.parse_currency_code(
+                currency_from_column, 'USD', row_number
+            )
+        elif detected_currency:
+            # Use currency detected from amount parsing
+            parsed['currency'] = detected_currency
+        else:
+            # Default to USD if no currency information found
+            parsed['currency'] = 'USD'
         
         return parsed
     
@@ -287,6 +304,7 @@ class CSVImporter:
             category=data.get('category'),
             datetime=data['datetime'],
             notes=data.get('notes'),
+            currency=data.get('currency', 'USD'),
             account=data.get('account'),
             payee=data.get('payee'),
             is_income=data.get('is_income', False),

@@ -7,10 +7,22 @@ from typing import Optional, Tuple
 
 
 class CurrencyParser:
-    """Parser for Polish currency format."""
+    """Parser for currency amounts with symbol detection."""
     
-    # Pattern to match Polish currency: "zł123.45", "-zł123.45", "123.45", etc.
-    CURRENCY_PATTERN = re.compile(r'^([+-]?)(?:zł)?([0-9\s,]+\.?[0-9]*)$')
+    # Currency symbol to ISO-4217 code mapping
+    CURRENCY_SYMBOLS = {
+        'zł': 'PLN',
+        '$': 'USD', 
+        '€': 'EUR',
+        '£': 'GBP',
+        '¥': 'JPY',
+        'kr': 'SEK',  # Swedish/Norwegian krona
+        'Kč': 'CZK',  # Czech koruna
+        '₽': 'RUB',   # Russian ruble
+    }
+    
+    # Enhanced pattern to capture currency symbols and amounts
+    CURRENCY_PATTERN = re.compile(r'^([+-]?)(?:(zł|€|\$|£|¥|kr|Kč|₽))?([0-9\s,]+\.?[0-9]*?)(?:(zł|€|\$|£|¥|kr|Kč|₽))?$')
     
     @classmethod
     def parse_amount(cls, raw_value: str, row_number: int = None) -> Optional[Decimal]:
@@ -38,7 +50,7 @@ class CurrencyParser:
         if not match:
             return None
             
-        sign, number_part = match.groups()
+        sign, prefix_symbol, number_part, suffix_symbol = match.groups()
         
         # Clean the number part
         number_clean = re.sub(r'[\s,]', '', number_part)
@@ -54,6 +66,55 @@ class CurrencyParser:
             
         except (InvalidOperation, ValueError):
             return None
+    
+    @classmethod
+    def parse_amount_with_currency(cls, raw_value: str, row_number: int = None) -> Tuple[Optional[Decimal], Optional[str]]:
+        """Parse currency string to Decimal and detect currency code.
+        
+        Args:
+            raw_value: Raw currency string from CSV
+            row_number: Optional row number for logging context
+            
+        Returns:
+            Tuple of (parsed Decimal amount, detected currency code)
+        """
+        if not raw_value or raw_value.strip() == '':
+            return None, None
+            
+        # Clean the input
+        cleaned = raw_value.strip()
+        
+        # Handle null values
+        if cleaned.lower() in ('(null)', 'null', 'n/a'):
+            return Decimal('0.00'), None
+        
+        # Try to match currency pattern
+        match = cls.CURRENCY_PATTERN.match(cleaned)
+        if not match:
+            return None, None
+            
+        sign, prefix_symbol, number_part, suffix_symbol = match.groups()
+        
+        # Determine currency symbol (prefix takes precedence over suffix)
+        currency_symbol = prefix_symbol or suffix_symbol
+        currency_code = None
+        if currency_symbol and currency_symbol in cls.CURRENCY_SYMBOLS:
+            currency_code = cls.CURRENCY_SYMBOLS[currency_symbol]
+        
+        # Clean the number part
+        number_clean = re.sub(r'[\s,]', '', number_part)
+        
+        try:
+            amount = Decimal(number_clean)
+            
+            # Apply negative sign if present
+            if sign == '-':
+                amount = -amount
+            
+            return amount, currency_code
+            
+        except (InvalidOperation, ValueError):
+            return None, None
 
 
 class DateParser:
@@ -139,6 +200,56 @@ class TextCleaner:
             cleaned = cleaned[:max_length].rstrip()
         
         return cleaned
+
+
+class CurrencyCodeParser:
+    """Parser for ISO-4217 currency codes."""
+    
+    # Common ISO-4217 currency codes
+    VALID_CURRENCIES = {
+        'USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CHF', 'CNY', 'SEK', 'NOK',
+        'DKK', 'PLN', 'CZK', 'HUF', 'RUB', 'BRL', 'MXN', 'INR', 'KRW', 'SGD',
+        'HKD', 'NZD', 'ZAR', 'TRY', 'THB', 'MYR', 'PHP', 'IDR', 'VND', 'AED'
+    }
+    
+    @classmethod
+    def parse_currency_code(cls, raw_value: str, default: str = 'USD', 
+                           row_number: int = None) -> str:
+        """Parse and validate currency code.
+        
+        Args:
+            raw_value: Raw currency code string from CSV
+            default: Default currency code if parsing fails or value is empty
+            row_number: Optional row number for logging context
+            
+        Returns:
+            Validated currency code
+        """
+        if not raw_value or raw_value.strip() == '':
+            return default
+        
+        # Clean and normalize
+        cleaned = raw_value.strip().upper()
+        
+        # Handle null values
+        if cleaned.lower() in ('(null)', 'null', 'n/a'):
+            return default
+        
+        # Validate against known currency codes
+        if cleaned in cls.VALID_CURRENCIES:
+            return cleaned
+        
+        # Try to extract currency code from amount strings
+        # E.g., "USD 123.45" or "123.45 EUR"
+        import re
+        currency_match = re.search(r'\b([A-Z]{3})\b', cleaned)
+        if currency_match:
+            currency_code = currency_match.group(1)
+            if currency_code in cls.VALID_CURRENCIES:
+                return currency_code
+        
+        # Default to provided default if no valid currency found
+        return default
 
 
 class BooleanParser:

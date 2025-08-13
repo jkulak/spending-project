@@ -181,3 +181,108 @@ class TestDatabaseModels:
         # Compare timestamps accounting for timezone awareness
         assert category.created_at.replace(tzinfo=None) == initial_created_at.replace(tzinfo=None)
         assert category.updated_at.replace(tzinfo=None) > initial_updated_at.replace(tzinfo=None)
+
+    def test_spending_model_with_currency(self, session):
+        """Test spending model with currency field."""
+        spending = Spending(
+            amount=Decimal("50.00"),
+            category="Food",
+            currency="USD"
+        )
+        
+        session.add(spending)
+        session.commit()
+        
+        retrieved_spending = session.query(Spending).first()
+        assert retrieved_spending.currency == "USD"
+        assert retrieved_spending.amount == Decimal("50.00")
+
+    def test_spending_model_currency_default(self, session):
+        """Test spending model currency defaults to USD when not specified."""
+        spending = Spending(
+            amount=Decimal("25.00"),
+            category="Transport"
+        )
+        
+        session.add(spending)
+        session.commit()
+        
+        retrieved_spending = session.query(Spending).first()
+        assert retrieved_spending.currency == "USD"
+
+    def test_spending_model_currency_validation_valid_codes(self, session):
+        """Test spending model accepts valid ISO-4217 currency codes."""
+        valid_currencies = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY"]
+        
+        for i, currency in enumerate(valid_currencies):
+            spending = Spending(
+                amount=Decimal(f"{10 + i}.00"),
+                category="Test",
+                currency=currency
+            )
+            session.add(spending)
+        
+        session.commit()
+        
+        spendings = session.query(Spending).all()
+        assert len(spendings) == len(valid_currencies)
+        for spending in spendings:
+            assert spending.currency in valid_currencies
+
+    def test_spending_model_currency_validation_invalid_codes(self, session):
+        """Test spending model rejects invalid currency codes."""
+        invalid_currencies = ["XYZ", "ABC", "123", "us", "usd", ""]
+        
+        for currency in invalid_currencies:
+            spending = Spending(
+                amount=Decimal("10.00"),
+                category="Test",
+                currency=currency
+            )
+            session.add(spending)
+            
+            with pytest.raises(Exception):  # Should raise validation error
+                session.commit()
+            session.rollback()
+
+    def test_spending_model_currency_case_sensitivity(self, session):
+        """Test spending model currency field is case sensitive and requires uppercase."""
+        spending = Spending(
+            amount=Decimal("10.00"),
+            category="Test",
+            currency="usd"  # lowercase should fail
+        )
+        session.add(spending)
+        
+        with pytest.raises(Exception):
+            session.commit()
+
+    def test_spending_model_to_dict_includes_currency(self):
+        """Test spending model to_dict includes currency field."""
+        spending = Spending(
+            amount=Decimal("15.99"),
+            category="Food",
+            currency="EUR",
+            notes="European meal"
+        )
+        
+        spending_dict = spending.to_dict()
+        
+        assert spending_dict['currency'] == "EUR"
+        assert spending_dict['amount'] == Decimal("15.99")
+        assert spending_dict['category'] == "Food"
+
+    def test_spending_model_repr_includes_currency(self):
+        """Test spending model repr includes currency information."""
+        spending = Spending(
+            id=1,
+            amount=Decimal("100.00"),
+            category="Shopping",
+            currency="GBP"
+        )
+        
+        repr_str = repr(spending)
+        assert "Spending" in repr_str
+        assert "id=1" in repr_str
+        assert "amount=100.00" in repr_str
+        assert "GBP" in repr_str
