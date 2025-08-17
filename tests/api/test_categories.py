@@ -6,7 +6,11 @@ def test_get_categories_basic(client, sample_categories):
     response = client.get("/categories")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    assert "data" in response_data
+    assert "pagination" in response_data
+    
+    data = response_data["data"]
     assert len(data) == 3
     
     # Check that categories are sorted by name by default
@@ -20,7 +24,8 @@ def test_get_categories_with_sorting(client, sample_categories):
     response = client.get("/categories?sort_by=name&order=desc")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     names = [cat["name"] for cat in data]
     assert names == ["Transport", "Food", "Entertainment"]
 
@@ -31,14 +36,16 @@ def test_get_categories_with_pagination(client, sample_categories):
     response = client.get("/categories?limit=2&offset=0")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     assert len(data) == 2
     
     # Get next category
     response = client.get("/categories?limit=1&offset=2")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     assert len(data) == 1
     assert data[0]["name"] == "Transport"
 
@@ -47,7 +54,8 @@ def test_get_category_by_id(client, sample_categories):
     """Test getting specific category by ID."""
     # Get the first category from the database
     response = client.get("/categories")
-    categories = response.json()
+    response_data = response.json()
+    categories = response_data["data"]
     first_category = categories[0]
     
     # Get category by ID
@@ -79,7 +87,9 @@ def test_get_categories_empty_database(client):
     """Test categories endpoint with empty database."""
     response = client.get("/categories")
     assert response.status_code == 200
-    assert response.json() == []
+    response_data = response.json()
+    assert response_data["data"] == []
+    assert response_data["pagination"]["total"] == 0
 
 
 def test_categories_response_structure(client, sample_categories):
@@ -87,7 +97,11 @@ def test_categories_response_structure(client, sample_categories):
     response = client.get("/categories")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    assert "data" in response_data
+    assert "pagination" in response_data
+    
+    data = response_data["data"]
     category = data[0]
     
     # Check required fields

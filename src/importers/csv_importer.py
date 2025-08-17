@@ -2,12 +2,13 @@
 
 import csv
 import time
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Tuple
 
 from database import db
-from database.models import Spending, Category
+from database.models import Spending, Category, Tag
 from .parsers import CurrencyParser, CurrencyCodeParser, DateParser, TextCleaner, BooleanParser
 from .validators import SpendingValidator, ImportValidator
+from .tag_extractor import TagExtractor
 
 
 class CSVImporter:
@@ -25,13 +26,15 @@ class CSVImporter:
         'Note': 'notes'
     }
     
-    def __init__(self, auto_create_categories: bool = True):
+    def __init__(self, auto_create_categories: bool = True, auto_create_tags: bool = True):
         """Initialize CSV importer.
         
         Args:
             auto_create_categories: Whether to auto-create missing categories
+            auto_create_tags: Whether to auto-create tags from hashtags in notes
         """
         self.auto_create_categories = auto_create_categories
+        self.auto_create_tags = auto_create_tags
         self.stats = {
             'total_rows': 0,
             'processed_rows': 0,
@@ -40,6 +43,7 @@ class CSVImporter:
             'warning_count': 0,
             'skipped_count': 0,
             'categories_created': 0,
+            'tags_created': 0,
             'start_time': None,
             'end_time': None
         }
@@ -71,7 +75,7 @@ class CSVImporter:
             self.stats['end_time'] = time.time()
             duration = self.stats['end_time'] - self.stats['start_time']
             
-            print(f"Import completed: {self.stats['success_count']} success, {self.stats['error_count']} errors, {self.stats['skipped_count']} skipped duplicates, {self.stats['categories_created']} categories created in {duration:.1f}s")
+            print(f"Import completed: {self.stats['success_count']} success, {self.stats['error_count']} errors, {self.stats['skipped_count']} skipped duplicates, {self.stats['categories_created']} categories created, {self.stats['tags_created']} tags created in {duration:.1f}s")
             
             return result
             
@@ -85,6 +89,7 @@ class CSVImporter:
         errors = []
         warnings = []
         created_categories = set()
+        created_tags = set()
         
         try:
             with open(file_path, 'r', encoding='utf-8') as csvfile:
@@ -121,6 +126,10 @@ class CSVImporter:
                                 # Track created categories
                                 if result.get('category_created'):
                                     created_categories.add(result['category_created'])
+                                
+                                # Track created tags
+                                if result.get('tags_created'):
+                                    created_tags.update(result['tags_created'])
                             elif result.get('skipped'):
                                 self.stats['skipped_count'] += 1
                             else:
@@ -145,6 +154,7 @@ class CSVImporter:
             return self._create_result(success=False, errors=[f"File processing error: {e}"])
         
         self.stats['categories_created'] = len(created_categories)
+        self.stats['tags_created'] = len(created_tags)
         
         # Determine overall success
         success = self.stats['error_count'] == 0
@@ -191,8 +201,18 @@ class CSVImporter:
                 
                 category_created = self._create_category(parsed_data['category'], session)
             
+            # Extract and create tags from notes if needed
+            all_tags = []
+            newly_created_tag_names = []
+            if self.auto_create_tags and parsed_data.get('notes'):
+                all_tags, newly_created_tag_names = self._process_tags_from_notes(parsed_data['notes'], session)
+            
             # Create spending record
             spending = self._create_spending_record(parsed_data, session)
+            
+            # Associate tags with spending
+            if all_tags:
+                self._associate_tags_with_spending(spending, all_tags, session)
             
             result = {
                 'success': True,
@@ -202,6 +222,9 @@ class CSVImporter:
             
             if category_created:
                 result['category_created'] = category_created
+            
+            if newly_created_tag_names:
+                result['tags_created'] = newly_created_tag_names
             
             return result
             
@@ -316,6 +339,64 @@ class CSVImporter:
         
         return spending
     
+    def _process_tags_from_notes(self, notes: str, session) -> Tuple[List[Tag], List[str]]:
+        """Extract tags from notes and create Tag records if needed.
+        
+        Args:
+            notes: Notes text to extract tags from
+            session: Database session
+            
+        Returns:
+            Tuple of (all_tags, newly_created_tag_names)
+        """
+        if not notes:
+            return [], []
+        
+        # Extract tag names from notes
+        tag_names = TagExtractor.extract_tags(notes)
+        
+        if not tag_names:
+            return [], []
+        
+        all_tags = []
+        newly_created_tag_names = []
+        
+        for tag_name in tag_names:
+            # Check if tag already exists
+            existing_tag = session.query(Tag).filter(Tag.name == tag_name).first()
+            
+            if existing_tag:
+                all_tags.append(existing_tag)
+            else:
+                # Create new tag
+                try:
+                    new_tag = Tag(name=tag_name)
+                    session.add(new_tag)
+                    session.flush()  # Get ID without committing
+                    all_tags.append(new_tag)
+                    newly_created_tag_names.append(tag_name)
+                except ValueError:
+                    # Skip invalid tag names
+                    continue
+        
+        return all_tags, newly_created_tag_names
+    
+    def _associate_tags_with_spending(self, spending: Spending, tags: List[Tag], session) -> None:
+        """Associate tags with a spending record.
+        
+        Args:
+            spending: Spending record to associate tags with
+            tags: List of Tag objects to associate
+            session: Database session
+        """
+        # Clear existing tags (in case of re-processing)
+        spending.tags.clear()
+        
+        # Add new tags
+        for tag in tags:
+            spending.tags.append(tag)
+        
+        session.flush()
     
     def _create_result(self, success: bool, errors: List[str] = None, warnings: List[str] = None) -> Dict[str, Any]:
         """Create standardized result dictionary."""
@@ -331,6 +412,7 @@ class CSVImporter:
                 'skipped': self.stats['skipped_count'],
                 'warnings': self.stats['warning_count'],
                 'categories_created': self.stats['categories_created'],
+                'tags_created': self.stats['tags_created'],
                 'duration_seconds': (
                     round(self.stats['end_time'] - self.stats['start_time'], 2)
                     if self.stats['end_time'] and self.stats['start_time']

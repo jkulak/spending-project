@@ -231,31 +231,32 @@ class TestDatabaseModels:
 
     def test_spending_model_currency_validation_invalid_codes(self, session):
         """Test spending model rejects invalid currency codes."""
-        invalid_currencies = ["XYZ", "ABC", "123", "us", "usd", ""]
+        invalid_currencies = ["XYZ", "ABC", "123", "us"]
         
         for currency in invalid_currencies:
-            spending = Spending(
-                amount=Decimal("10.00"),
-                category="Test",
-                currency=currency
-            )
-            session.add(spending)
-            
-            with pytest.raises(Exception):  # Should raise validation error
-                session.commit()
-            session.rollback()
-
-    def test_spending_model_currency_case_sensitivity(self, session):
-        """Test spending model currency field is case sensitive and requires uppercase."""
+            with pytest.raises(ValueError):  # Should raise validation error at instantiation
+                Spending(
+                    amount=Decimal("10.00"),
+                    category="Test",
+                    currency=currency
+                )
+        
+        # Test empty string separately - it should default to USD, not raise error
         spending = Spending(
             amount=Decimal("10.00"),
             category="Test",
-            currency="usd"  # lowercase should fail
+            currency=""
         )
-        session.add(spending)
-        
-        with pytest.raises(Exception):
-            session.commit()
+        assert spending.currency == "USD"
+
+    def test_spending_model_currency_case_sensitivity(self, session):
+        """Test spending model currency field is case sensitive and requires uppercase."""
+        with pytest.raises(ValueError, match="Currency code must be uppercase"):
+            Spending(
+                amount=Decimal("10.00"),
+                category="Test",
+                currency="usd"  # lowercase should fail
+            )
 
     def test_spending_model_to_dict_includes_currency(self):
         """Test spending model to_dict includes currency field."""

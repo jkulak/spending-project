@@ -10,7 +10,11 @@ def test_get_spendings_basic(client, sample_spendings):
     response = client.get("/spendings")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    assert "data" in response_data
+    assert "pagination" in response_data
+    
+    data = response_data["data"]
     assert len(data) == 4
     
     # Check that spendings are sorted by datetime descending by default
@@ -25,7 +29,8 @@ def test_get_spendings_sort_by_amount(client, sample_spendings):
     response = client.get("/spendings?sort_by=amount&order=asc")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     amounts = [float(spending["amount"]) for spending in data]
     assert amounts == [-45.67, -25.0, -5.5, 2500.0]
 
@@ -35,7 +40,8 @@ def test_get_spendings_multi_sort(client, sample_spendings):
     response = client.get("/spendings?sort_by=is_income,amount&order=asc,desc")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     # Should show expenses first (is_income=False), then income (is_income=True)
     # Within each group, sorted by amount descending
     assert data[0]["amount"] == "-5.50"  # Highest expense
@@ -49,7 +55,8 @@ def test_get_spendings_filter_by_category(client, sample_spendings):
     response = client.get("/spendings?category=Food")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     assert len(data) == 1
     assert data[0]["category"] == "Food"
     assert data[0]["payee"] == "Grocery Store"
@@ -61,7 +68,8 @@ def test_get_spendings_filter_by_income(client, sample_spendings):
     response = client.get("/spendings?is_income=false")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     assert len(data) == 3
     for spending in data:
         assert spending["is_income"] is False
@@ -70,7 +78,8 @@ def test_get_spendings_filter_by_income(client, sample_spendings):
     response = client.get("/spendings?is_income=true")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     assert len(data) == 1
     assert data[0]["is_income"] is True
 
@@ -80,7 +89,8 @@ def test_get_spendings_filter_by_date_range(client, sample_spendings):
     response = client.get("/spendings?date_from=2024-01-15&date_to=2024-01-16")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     assert len(data) == 2
     
     # Check datetime field exists and contains expected dates
@@ -96,7 +106,8 @@ def test_get_spendings_filter_by_amount_range(client, sample_spendings):
     response = client.get("/spendings?min_amount=-30&max_amount=-5")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     assert len(data) == 2
     
     amounts = [float(spending["amount"]) for spending in data]
@@ -109,7 +120,8 @@ def test_get_spendings_filter_by_account(client, sample_spendings):
     response = client.get("/spendings?account=Checking")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     assert len(data) == 4  # All test spendings use "Checking" account
     for spending in data:
         assert spending["account"] == "Checking"
@@ -122,7 +134,8 @@ def test_get_spendings_complex_filter(client, sample_spendings):
     )
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     assert len(data) == 1
     assert data[0]["category"] == "Food"
     assert data[0]["is_income"] is False
@@ -134,14 +147,16 @@ def test_get_spendings_pagination(client, sample_spendings):
     response = client.get("/spendings?limit=2&offset=0")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     assert len(data) == 2
     
     # Get next 2 spendings
     response = client.get("/spendings?limit=2&offset=2")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     assert len(data) == 2
 
 
@@ -149,7 +164,8 @@ def test_get_spending_by_id(client, sample_spendings):
     """Test getting specific spending by ID."""
     # Get first spending from the list
     response = client.get("/spendings")
-    spendings = response.json()
+    response_data = response.json()
+    spendings = response_data["data"]
     first_spending = spendings[0]
     
     # Get spending by ID
@@ -180,7 +196,9 @@ def test_get_spendings_empty_database(client):
     """Test spendings endpoint with empty database."""
     response = client.get("/spendings")
     assert response.status_code == 200
-    assert response.json() == []
+    response_data = response.json()
+    assert response_data["data"] == []
+    assert response_data["pagination"]["total"] == 0
 
 
 def test_spendings_response_structure(client, sample_spendings):
@@ -188,7 +206,11 @@ def test_spendings_response_structure(client, sample_spendings):
     response = client.get("/spendings")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    assert "data" in response_data
+    assert "pagination" in response_data
+    
+    data = response_data["data"]
     spending = data[0]
     
     # Check required fields

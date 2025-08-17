@@ -56,8 +56,23 @@ pytest tests/api/ -v
 # Run with coverage
 pytest tests/ -v --cov=src --cov-report=html
 
-# With Docker
+# With Docker (RECOMMENDED - fast execution, exits immediately)
+docker compose run --rm test
+
+# Run specific test file with Docker
+docker compose run --rm test python -m pytest tests/test_main.py -v
+
+# Run API tests specifically with Docker
+docker compose run --rm test python -m pytest tests/api/ -v
+
+# Run with coverage using Docker
+docker compose run --rm test python -m pytest tests/ -v --cov=src --cov-report=html
+
+# Alternative: Run with profile (slower, keeps services running)
 docker compose --profile testing up
+
+# Stop services when done with alternative method
+docker compose --profile testing down
 ```
 
 ### Linting/Formatting

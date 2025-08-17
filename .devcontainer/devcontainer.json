@@ -35,13 +35,12 @@
     }
   },
   "runArgs": [
-        "--network=spendings_spendings-network"
+        "--network=spendings-network"
     ],
   "containerEnv": {
     // "DATABASE_URL": "postgresql://app_user:app_password@db:5432/spendings"
   },
   "features": {
-    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {},
     "ghcr.io/devcontainers/features/common-utils:2": {
       "installZsh": true,
       "installOhMyZsh": false,

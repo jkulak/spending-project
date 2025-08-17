@@ -65,7 +65,8 @@ def test_negative_limit_parameter(client, sample_categories):
     response = client.get("/categories?limit=-1")
     # FastAPI Query accepts negative values, SQLAlchemy treats negative limit as unlimited
     assert response.status_code == 200
-    assert len(response.json()) == 3  # Returns all categories
+    response_data = response.json()
+    assert len(response_data["data"]) == 3  # Returns all categories
 
 
 def test_negative_offset_parameter(client, sample_categories):
@@ -91,7 +92,8 @@ def test_sql_injection_attempt(client, sample_categories):
     # Database should still be intact
     response = client.get("/categories")
     assert response.status_code == 200
-    assert len(response.json()) == 3  # All categories still there
+    response_data = response.json()
+    assert len(response_data["data"]) == 3  # All categories still there
 
 
 def test_unicode_handling(client, db_session):
@@ -110,7 +112,8 @@ def test_unicode_handling(client, db_session):
     response = client.get("/categories")
     assert response.status_code == 200
     
-    data = response.json()
+    response_data = response.json()
+    data = response_data["data"]
     unicode_cat = next(cat for cat in data if cat["name"] == "Żywność")
     assert unicode_cat["description"] == "Kategoria żywności z polskimi znakami"
 

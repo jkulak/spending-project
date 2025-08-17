@@ -10,6 +10,7 @@ from api.main import app, get_db_session
 from database.base import Base
 from database.models.category import Category
 from database.models.spending import Spending
+from database.models.tag import Tag
 
 # Test database setup
 SQLITE_DATABASE_URL = "sqlite:///:memory:"

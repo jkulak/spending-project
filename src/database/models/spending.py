@@ -2,7 +2,7 @@
 
 from datetime import datetime, UTC
 from sqlalchemy import Column, String, Numeric, Text, DateTime, Boolean, UniqueConstraint, CheckConstraint
-from sqlalchemy.orm import validates
+from sqlalchemy.orm import validates, relationship
 
 from ..base import BaseModel
 
@@ -36,6 +36,13 @@ class Spending(BaseModel):
     payee = Column(String(200), nullable=True, index=True)
     is_income = Column(Boolean, default=False, nullable=False, index=True)
     cleared = Column(Boolean, default=True, nullable=False)
+    
+    # Relationship to tags
+    tags = relationship(
+        "Tag",
+        secondary="spending_tags",
+        back_populates="spendings"
+    )
     
     # Add unique constraint to prevent duplicates
     __table_args__ = (

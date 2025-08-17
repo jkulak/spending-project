@@ -2,8 +2,10 @@
 
 from .spending import Spending
 from .category import Category
+from .tag import Tag
 
 __all__ = [
     "Spending",
     "Category",
+    "Tag",
 ]

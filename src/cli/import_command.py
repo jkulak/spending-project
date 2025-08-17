@@ -16,10 +16,14 @@ def main():
 Examples:
   python -m cli.import_command data.csv
   python -m cli.import_command --no-auto-categories data.csv
+  python -m cli.import_command --no-auto-tags data.csv
+  python -m cli.import_command --no-auto-categories --no-auto-tags data.csv
   python -m cli.import_command --dry-run data.csv
 
 The CSV file should have the format exported from expense tracking apps
 with columns: Date&Time, Account, Category, Payee/Place, Amount, Cleared, Note
+
+Tags are automatically extracted from hashtags in the Note field (e.g., #food #social).
         """
     )
     
@@ -34,6 +38,11 @@ with columns: Date&Time, Account, Category, Payee/Place, Amount, Cleared, Note
         help='Do not automatically create missing categories'
     )
     
+    parser.add_argument(
+        '--no-auto-tags',
+        action='store_true',
+        help='Do not automatically create tags from hashtags in notes'
+    )
     
     parser.add_argument(
         '--dry-run',
@@ -55,16 +64,21 @@ with columns: Date&Time, Account, Category, Payee/Place, Amount, Cleared, Note
     
     # Configure importer
     auto_create_categories = not args.no_auto_categories
+    auto_create_tags = not args.no_auto_tags
     
     print(f"Starting import of: {file_path}")
     print(f"Auto-create categories: {auto_create_categories}")
+    print(f"Auto-create tags: {auto_create_tags}")
     
     if args.dry_run:
         print("DRY RUN MODE - No data will be imported")
     
     try:
         # Create and run importer
-        importer = CSVImporter(auto_create_categories=auto_create_categories)
+        importer = CSVImporter(
+            auto_create_categories=auto_create_categories,
+            auto_create_tags=auto_create_tags
+        )
         
         if args.dry_run:
             # For dry run, we could implement a validation-only mode
@@ -86,6 +100,7 @@ with columns: Date&Time, Account, Category, Payee/Place, Amount, Cleared, Note
         print(f"Failed: {summary['failed']}")
         print(f"Warnings: {summary['warnings']}")
         print(f"Categories created: {summary['categories_created']}")
+        print(f"Tags created: {summary['tags_created']}")
         
         if summary['duration_seconds']:
             print(f"Duration: {summary['duration_seconds']} seconds")

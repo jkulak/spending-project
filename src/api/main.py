@@ -5,6 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import FastAPI, HTTPException, Depends, Query
+from pydantic import BaseModel, field_validator
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, asc, func
@@ -12,6 +13,7 @@ from sqlalchemy import desc, asc, func
 from database.connection import db
 from database.models.spending import Spending
 from database.models.category import Category
+from database.models.tag import Tag
 
 
 # Response models for pagination
@@ -49,6 +51,83 @@ class PaginatedResponse:
             "data": self.data,
             "pagination": self.pagination.to_dict()
         }
+
+
+# Pydantic models for request/response validation
+class TagCreateRequest(BaseModel):
+    name: str
+    color: Optional[str] = None
+    description: Optional[str] = None
+
+    @field_validator('name')
+    @classmethod
+    def validate_name(cls, v):
+        if not v or not v.strip():
+            raise ValueError('Tag name cannot be empty')
+        # Remove # prefix if present and validate
+        cleaned_name = v.strip().lstrip('#').lower().strip()
+        if not cleaned_name:
+            raise ValueError('Tag name cannot be empty after cleaning')
+        if len(cleaned_name) > 50:
+            raise ValueError('Tag name must be 50 characters or less')
+        # Check for valid characters
+        if not cleaned_name.replace('_', '').replace('-', '').isalnum():
+            raise ValueError('Tag name can only contain alphanumeric characters, underscores, and hyphens')
+        return cleaned_name
+
+    @field_validator('color')
+    @classmethod
+    def validate_color(cls, v):
+        if v is None:
+            return None
+        # Remove # prefix if present
+        color = v.lstrip('#')
+        if len(color) != 6:
+            raise ValueError('Color must be a 6-character hex code')
+        try:
+            int(color, 16)
+        except ValueError:
+            raise ValueError('Color must be a valid hex color code')
+        return f"#{color.upper()}"
+
+
+class TagUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    color: Optional[str] = None
+    description: Optional[str] = None
+
+    @field_validator('name')
+    @classmethod
+    def validate_name(cls, v):
+        if v is not None:
+            if not v or not v.strip():
+                raise ValueError('Tag name cannot be empty')
+            # Remove # prefix if present and validate
+            cleaned_name = v.strip().lstrip('#').lower().strip()
+            if not cleaned_name:
+                raise ValueError('Tag name cannot be empty after cleaning')
+            if len(cleaned_name) > 50:
+                raise ValueError('Tag name must be 50 characters or less')
+            # Check for valid characters
+            if not cleaned_name.replace('_', '').replace('-', '').isalnum():
+                raise ValueError('Tag name can only contain alphanumeric characters, underscores, and hyphens')
+            return cleaned_name
+        return v
+
+    @field_validator('color')
+    @classmethod
+    def validate_color(cls, v):
+        if v is None:
+            return None
+        # Remove # prefix if present
+        color = v.lstrip('#')
+        if len(color) != 6:
+            raise ValueError('Color must be a 6-character hex code')
+        try:
+            int(color, 16)
+        except ValueError:
+            raise ValueError('Color must be a valid hex color code')
+        return f"#{color.upper()}"
 
 
 app = FastAPI(
@@ -298,6 +377,124 @@ def get_stats(
             "to": datetime_to.isoformat() if datetime_to else None
         }
     }
+
+
+@app.get("/tags", response_model=dict)
+def get_tags(
+    sort_by: str = Query("name", description="Sort by: name, created_at, updated_at"),
+    order: str = Query("asc", description="Sort order: asc, desc"),
+    limit: int = Query(100, description="Maximum number of results"),
+    offset: int = Query(0, description="Number of results to skip"),
+    db: Session = Depends(get_db_session)
+):
+    """Get all tags with sorting, pagination, and metadata."""
+    valid_fields = ["name", "created_at", "updated_at"]
+    sort_params = parse_sort_params(sort_by, order, valid_fields)
+    
+    query = db.query(Tag)
+    
+    # Get total count
+    total_count = query.count()
+    
+    # Apply sorting
+    for field, direction in sort_params:
+        column = getattr(Tag, field)
+        if direction.lower() == 'desc':
+            query = query.order_by(desc(column))
+        else:
+            query = query.order_by(asc(column))
+    
+    # Apply pagination and get results
+    tags = query.offset(offset).limit(limit).all()
+    data = [tag.to_dict() for tag in tags]
+    
+    # Create pagination metadata
+    pagination = PaginationInfo(
+        total=total_count,
+        count=len(data),
+        offset=offset,
+        limit=limit
+    )
+    
+    # Return paginated response
+    response = PaginatedResponse(data=data, pagination=pagination)
+    return response.to_dict()
+
+
+@app.get("/tags/simple", response_model=List[str])
+def get_tags_simple(db: Session = Depends(get_db_session)):
+    """Get simple list of tag names for dropdowns."""
+    tags = db.query(Tag.name).distinct().order_by(Tag.name).all()
+    return [tag[0] for tag in tags if tag[0]]
+
+
+@app.get("/tags/{tag_id}", response_model=dict)
+def get_tag(tag_id: int, db: Session = Depends(get_db_session)):
+    """Get a specific tag by ID."""
+    tag = db.query(Tag).filter(Tag.id == tag_id).first()
+    if not tag:
+        raise HTTPException(status_code=404, detail="Tag not found")
+    return tag.to_dict()
+
+
+@app.post("/tags", response_model=dict, status_code=201)
+def create_tag(tag_request: TagCreateRequest, db: Session = Depends(get_db_session)):
+    """Create a new tag."""
+    # Check if tag name already exists
+    existing_tag = db.query(Tag).filter(Tag.name == tag_request.name).first()
+    if existing_tag:
+        raise HTTPException(status_code=409, detail=f"Tag with name '{tag_request.name}' already exists")
+    
+    # Create new tag
+    tag = Tag(
+        name=tag_request.name,
+        color=tag_request.color,
+        description=tag_request.description
+    )
+    
+    db.add(tag)
+    db.commit()
+    db.refresh(tag)
+    
+    return tag.to_dict()
+
+
+@app.put("/tags/{tag_id}", response_model=dict)
+def update_tag(tag_id: int, tag_request: TagUpdateRequest, db: Session = Depends(get_db_session)):
+    """Update a tag."""
+    tag = db.query(Tag).filter(Tag.id == tag_id).first()
+    if not tag:
+        raise HTTPException(status_code=404, detail="Tag not found")
+    
+    # Check if new name conflicts with existing tag (if name is being updated)
+    if tag_request.name and tag_request.name != tag.name:
+        existing_tag = db.query(Tag).filter(Tag.name == tag_request.name).first()
+        if existing_tag:
+            raise HTTPException(status_code=409, detail=f"Tag with name '{tag_request.name}' already exists")
+    
+    # Update fields if provided
+    if tag_request.name is not None:
+        tag.name = tag_request.name
+    if tag_request.color is not None:
+        tag.color = tag_request.color
+    if tag_request.description is not None:
+        tag.description = tag_request.description
+    
+    db.commit()
+    db.refresh(tag)
+    
+    return tag.to_dict()
+
+
+@app.delete("/tags/{tag_id}", status_code=204)
+def delete_tag(tag_id: int, db: Session = Depends(get_db_session)):
+    """Delete a tag."""
+    tag = db.query(Tag).filter(Tag.id == tag_id).first()
+    if not tag:
+        raise HTTPException(status_code=404, detail="Tag not found")
+    
+    db.delete(tag)
+    db.commit()
 
 
 @app.get("/health")
