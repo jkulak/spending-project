@@ -1,10 +1,13 @@
 """Spending model for tracking expenses."""
 
 from datetime import datetime, UTC
-from sqlalchemy import Column, String, Numeric, Text, DateTime, Boolean, UniqueConstraint, CheckConstraint
+from sqlalchemy import Column, String, Numeric, Text, DateTime, Boolean, UniqueConstraint, CheckConstraint, func, or_
 from sqlalchemy.orm import validates, relationship
 
 from ..base import BaseModel
+
+# For SQLite compatibility, always use Text for search_vector column
+# The search functionality will handle PostgreSQL vs SQLite differences at runtime
 
 
 class Spending(BaseModel):
@@ -44,6 +47,10 @@ class Spending(BaseModel):
         back_populates="spendings"
     )
     
+    # Full-text search vector (automatically maintained by database triggers in PostgreSQL)
+    # For SQLite, this will be a Text column that can be used for basic search
+    search_vector = Column(Text, nullable=True, index=True)
+    
     # Add unique constraint to prevent duplicates
     __table_args__ = (
         UniqueConstraint('amount', 'datetime', 'account', 'payee', 
@@ -69,6 +76,119 @@ class Spending(BaseModel):
             raise ValueError(f"Invalid currency code '{currency}'. Must be a valid ISO-4217 code.")
         
         return currency
+    
+    @classmethod
+    def search(cls, session, query_text, limit=100, offset=0):
+        """Search spendings using full-text search.
+        
+        Args:
+            session: SQLAlchemy session
+            query_text: Search query string
+            limit: Maximum number of results
+            offset: Number of results to skip
+            
+        Returns:
+            List of (Spending, rank) tuples sorted by relevance
+        """
+        if not query_text or not query_text.strip():
+            return []
+        
+        # Check database dialect to determine search strategy
+        engine = session.get_bind()
+        if hasattr(engine, 'dialect') and engine.dialect.name == 'postgresql':
+            # Use PostgreSQL full-text search with tsvector
+            try:
+                search_query = func.plainto_tsquery('english', query_text.strip())
+                
+                # Search with ranking using PostgreSQL tsvector functions
+                results = session.query(
+                    cls,
+                    func.ts_rank(cls.search_vector.op('::tsvector'), search_query).label('rank')
+                ).filter(
+                    cls.search_vector.op('::tsvector').op('@@')(search_query)
+                ).order_by(
+                    func.ts_rank(cls.search_vector.op('::tsvector'), search_query).desc()
+                ).offset(offset).limit(limit).all()
+                
+                return results
+            except Exception:
+                # Fall back to basic search if PostgreSQL search fails
+                pass
+        
+        # Fallback to basic text search for SQLite and other databases
+        query = query_text.strip().lower()
+        # Use a simple numeric value instead of func.literal for SQLite compatibility
+        from sqlalchemy.sql import text
+        
+        # Build a search across multiple fields
+        search_fields = [
+            func.lower(func.coalesce(cls.notes, '')),
+            func.lower(func.coalesce(cls.category, '')),
+            func.lower(func.coalesce(cls.payee, '')),
+            func.lower(func.coalesce(cls.account, '')),
+            func.lower(func.coalesce(cls.currency, '')),
+            func.cast(cls.amount, String)
+        ]
+        
+        # Create OR conditions for each field containing the query
+        conditions = []
+        for field in search_fields:
+            conditions.append(field.contains(query))
+        
+        results = session.query(cls, text('1.0 as rank')).filter(
+            or_(*conditions)
+        ).offset(offset).limit(limit).all()
+        return results
+    
+    @classmethod
+    def search_count(cls, session, query_text):
+        """Count total search results for a query.
+        
+        Args:
+            session: SQLAlchemy session
+            query_text: Search query string
+            
+        Returns:
+            Total number of matching records
+        """
+        if not query_text or not query_text.strip():
+            return 0
+        
+        # Check database dialect to determine search strategy
+        engine = session.get_bind()
+        if hasattr(engine, 'dialect') and engine.dialect.name == 'postgresql':
+            # Use PostgreSQL full-text search with tsvector
+            try:
+                search_query = func.plainto_tsquery('english', query_text.strip())
+                
+                return session.query(cls).filter(
+                    cls.search_vector.op('::tsvector').op('@@')(search_query)
+                ).count()
+            except Exception:
+                # Fall back to basic search if PostgreSQL search fails
+                pass
+        
+        # Fallback to basic text search for SQLite and other databases
+        query = query_text.strip().lower()
+        
+        # Build a search across multiple fields
+        search_fields = [
+            func.lower(func.coalesce(cls.notes, '')),
+            func.lower(func.coalesce(cls.category, '')),
+            func.lower(func.coalesce(cls.payee, '')),
+            func.lower(func.coalesce(cls.account, '')),
+            func.lower(func.coalesce(cls.currency, '')),
+            func.cast(cls.amount, String)
+        ]
+        
+        # Create OR conditions for each field containing the query
+        conditions = []
+        for field in search_fields:
+            conditions.append(field.contains(query))
+        
+        return session.query(cls).filter(
+            or_(*conditions)
+        ).count()
     
     def __repr__(self):
         return f"<Spending(id={self.id}, amount={self.amount}, currency='{self.currency}', category='{self.category}')>"

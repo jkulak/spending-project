@@ -262,54 +262,110 @@ def get_spendings(
     account: Optional[str] = Query(None, description="Filter by account"),
     min_amount: Optional[Decimal] = Query(None, description="Minimum amount"),
     max_amount: Optional[Decimal] = Query(None, description="Maximum amount"),
+    search: Optional[str] = Query(None, description="Full-text search across all fields (notes, category, payee, account, tags, amount, date)"),
     db: Session = Depends(get_db_session)
 ):
     """Get all spendings with sorting, filtering, and pagination metadata."""
-    valid_fields = ["datetime", "amount", "category", "currency", "created_at", "updated_at", "account", "payee", "is_income"]
-    sort_params = parse_sort_params(sort_by, order, valid_fields)
     
-    # Build the base query with filters
-    query = db.query(Spending)
-    
-    # Apply filters
-    if datetime_from:
-        query = query.filter(Spending.datetime >= datetime_from)
-    if datetime_to:
-        query = query.filter(Spending.datetime <= datetime_to)
-    # Legacy date support - convert date to datetime range
-    if date_from and not datetime_from:
-        from datetime import time
-        query = query.filter(Spending.datetime >= datetime.combine(date_from, time.min))
-    if date_to and not datetime_to:
-        from datetime import time
-        query = query.filter(Spending.datetime <= datetime.combine(date_to, time.max))
-    if category:
-        query = query.filter(Spending.category == category)
-    if currency:
-        query = query.filter(Spending.currency == currency)
-    if is_income is not None:
-        query = query.filter(Spending.is_income == is_income)
-    if account:
-        query = query.filter(Spending.account == account)
-    if min_amount is not None:
-        query = query.filter(Spending.amount >= min_amount)
-    if max_amount is not None:
-        query = query.filter(Spending.amount <= max_amount)
-    
-    # Get total count of filtered results (before pagination)
-    total_count = query.count()
-    
-    # Apply sorting
-    for field, direction in sort_params:
-        column = getattr(Spending, field)
-        if direction.lower() == 'desc':
-            query = query.order_by(desc(column))
-        else:
-            query = query.order_by(asc(column))
-    
-    # Apply pagination and get results
-    spendings = query.offset(offset).limit(limit).all()
-    data = [spending.to_dict() for spending in spendings]
+    # If search is provided, use full-text search with filters
+    if search and search.strip():
+        # Start with search results
+        search_query = func.plainto_tsquery('english', search.strip())
+        query = db.query(Spending).filter(Spending.search_vector.op('@@')(search_query))
+        
+        # Apply additional filters to search results
+        if datetime_from:
+            query = query.filter(Spending.datetime >= datetime_from)
+        if datetime_to:
+            query = query.filter(Spending.datetime <= datetime_to)
+        # Legacy date support - convert date to datetime range
+        if date_from and not datetime_from:
+            from datetime import time
+            query = query.filter(Spending.datetime >= datetime.combine(date_from, time.min))
+        if date_to and not datetime_to:
+            from datetime import time
+            query = query.filter(Spending.datetime <= datetime.combine(date_to, time.max))
+        if category:
+            query = query.filter(Spending.category == category)
+        if currency:
+            query = query.filter(Spending.currency == currency)
+        if is_income is not None:
+            query = query.filter(Spending.is_income == is_income)
+        if account:
+            query = query.filter(Spending.account == account)
+        if min_amount is not None:
+            query = query.filter(Spending.amount >= min_amount)
+        if max_amount is not None:
+            query = query.filter(Spending.amount <= max_amount)
+        
+        # Get total count
+        total_count = query.count()
+        
+        # Order by search relevance first, then by other criteria
+        query = query.order_by(func.ts_rank(Spending.search_vector, search_query).desc())
+        
+        # Apply additional sorting if specified
+        if sort_by != "datetime":  # Don't override relevance sorting with default datetime sorting
+            valid_fields = ["datetime", "amount", "category", "currency", "created_at", "updated_at", "account", "payee", "is_income"]
+            sort_params = parse_sort_params(sort_by, order, valid_fields)
+            for field, direction in sort_params:
+                column = getattr(Spending, field)
+                if direction.lower() == 'desc':
+                    query = query.order_by(desc(column))
+                else:
+                    query = query.order_by(asc(column))
+        
+        # Apply pagination and get results
+        spendings = query.offset(offset).limit(limit).all()
+        data = [spending.to_dict() for spending in spendings]
+        
+    else:
+        # Standard filtering without search
+        valid_fields = ["datetime", "amount", "category", "currency", "created_at", "updated_at", "account", "payee", "is_income"]
+        sort_params = parse_sort_params(sort_by, order, valid_fields)
+        
+        # Build the base query with filters
+        query = db.query(Spending)
+        
+        # Apply filters
+        if datetime_from:
+            query = query.filter(Spending.datetime >= datetime_from)
+        if datetime_to:
+            query = query.filter(Spending.datetime <= datetime_to)
+        # Legacy date support - convert date to datetime range
+        if date_from and not datetime_from:
+            from datetime import time
+            query = query.filter(Spending.datetime >= datetime.combine(date_from, time.min))
+        if date_to and not datetime_to:
+            from datetime import time
+            query = query.filter(Spending.datetime <= datetime.combine(date_to, time.max))
+        if category:
+            query = query.filter(Spending.category == category)
+        if currency:
+            query = query.filter(Spending.currency == currency)
+        if is_income is not None:
+            query = query.filter(Spending.is_income == is_income)
+        if account:
+            query = query.filter(Spending.account == account)
+        if min_amount is not None:
+            query = query.filter(Spending.amount >= min_amount)
+        if max_amount is not None:
+            query = query.filter(Spending.amount <= max_amount)
+        
+        # Get total count of filtered results (before pagination)
+        total_count = query.count()
+        
+        # Apply sorting
+        for field, direction in sort_params:
+            column = getattr(Spending, field)
+            if direction.lower() == 'desc':
+                query = query.order_by(desc(column))
+            else:
+                query = query.order_by(asc(column))
+        
+        # Apply pagination and get results
+        spendings = query.offset(offset).limit(limit).all()
+        data = [spending.to_dict() for spending in spendings]
     
     # Create pagination metadata
     pagination = PaginationInfo(
@@ -321,7 +377,62 @@ def get_spendings(
     
     # Return paginated response
     response = PaginatedResponse(data=data, pagination=pagination)
-    return response.to_dict()
+    response_dict = response.to_dict()
+    
+    # Add search metadata if search was performed
+    if search and search.strip():
+        response_dict['search_info'] = {
+            'query': search.strip(),
+            'total_matches': total_count,
+            'has_results': total_count > 0
+        }
+    
+    return response_dict
+
+
+@app.get("/spendings/search", response_model=dict)
+def search_spendings(
+    q: str = Query(..., description="Search query - searches across notes, category, payee, account, tags, amount, and date"),
+    limit: int = Query(50, description="Maximum number of results"),
+    offset: int = Query(0, description="Number of results to skip"),
+    db: Session = Depends(get_db_session)
+):
+    """Search spendings using full-text search across all fields."""
+    
+    # Validate query
+    if not q or not q.strip():
+        raise HTTPException(status_code=400, detail="Search query cannot be empty")
+    
+    # Perform search using the model's search method
+    search_results = Spending.search(db, q.strip(), limit=limit, offset=offset)
+    total_count = Spending.search_count(db, q.strip())
+    
+    # Convert results to dictionaries and add search ranking
+    data = []
+    for spending, rank in search_results:
+        spending_dict = spending.to_dict()
+        spending_dict['search_rank'] = float(rank)  # Add relevance score
+        data.append(spending_dict)
+    
+    # Create pagination metadata
+    pagination = PaginationInfo(
+        total=total_count,
+        count=len(data),
+        offset=offset,
+        limit=limit
+    )
+    
+    # Return paginated response with search metadata
+    response = PaginatedResponse(data=data, pagination=pagination)
+    response_dict = response.to_dict()
+    response_dict['search_query'] = q.strip()
+    response_dict['search_info'] = {
+        'query': q.strip(),
+        'total_matches': total_count,
+        'has_results': total_count > 0
+    }
+    
+    return response_dict
 
 
 @app.get("/spendings/{spending_id}", response_model=dict)

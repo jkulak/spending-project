@@ -25,7 +25,7 @@ def test_main_with_successful_database_connection(mock_logger, mock_check, mock_
     log_calls = [str(call) for call in mock_logger.info.call_args_list]
     assert any("Starting spendings application" in call for call in log_calls)
     assert any("Database connection successful" in call for call in log_calls)
-    assert any("Database initialized successfully" in call for call in log_calls)
+    assert any("Database ready for application" in call for call in log_calls)
 
 
 @patch("main.initialize_database")
@@ -48,7 +48,7 @@ def test_main_with_database_connection_failure(mock_logger, mock_check, mock_ini
 @patch("main.check_connection") 
 @patch("main.logger")
 def test_main_with_database_initialization_failure(mock_logger, mock_check, mock_init):
-    """Test main function with database initialization failure."""
+    """Test main function with database readiness check failure."""
     mock_check.return_value = True
     mock_init.return_value = False
     
@@ -58,4 +58,4 @@ def test_main_with_database_initialization_failure(mock_logger, mock_check, mock
     mock_init.assert_called_once()
     
     # Check that warning was logged
-    mock_logger.warning.assert_called_once_with("Database initialization failed")
+    mock_logger.warning.assert_called_once_with("Database readiness check failed")

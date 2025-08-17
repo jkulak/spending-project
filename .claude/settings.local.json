@@ -10,7 +10,8 @@
       "Bash(docker build:*)",
       "Bash(code:*)",
       "Bash(docker:*)",
-      "Bash(curl:*)"
+      "Bash(curl:*)",
+      "Bash(rm:*)"
     ],
     "deny": []
   }

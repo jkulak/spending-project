@@ -6,16 +6,16 @@ def main():
     """Main application entry point."""
     logger.info("Starting spendings application")
 
-    # Check database connection
+    # Check database readiness
     logger.info("Checking database connection")
     if check_connection():
         logger.info("Database connection successful")
 
-        # Initialize database if needed
+        # Verify database readiness (schema should be managed by Alembic)
         if initialize_database():
-            logger.info("Database initialized successfully")
+            logger.info("Database ready for application")
         else:
-            logger.warning("Database initialization failed")
+            logger.warning("Database readiness check failed")
     else:
         logger.warning("Database connection failed - continuing without database")
 

@@ -23,21 +23,30 @@ def check_connection():
 
 
 def initialize_database():
-    """Initialize database with basic tables for application startup.
+    """Check database readiness for application startup.
     
-    Note: For full migration management, use Alembic commands directly:
+    Note: This function only verifies database connectivity.
+    For schema management, use Alembic migrations:
     docker exec spendings-dev alembic upgrade head
     """
     if not check_connection():
         return False
     
     try:
-        # Create tables using SQLAlchemy metadata for basic initialization
-        # This is only for application startup - use Alembic for migrations
+        # Only verify that we can connect to the database
+        # Schema creation is handled exclusively by Alembic migrations
         engine = db.get_engine()
-        Base.metadata.create_all(bind=engine)
-        logger.info("Database initialized successfully")
+        with engine.connect() as connection:
+            # Check if the database is accessible and ready
+            # Use a database-agnostic query
+            result = connection.execute(text("SELECT 1 as ready"))
+            ready_check = result.fetchone()[0]
+            if ready_check == 1:
+                logger.info("Database ready for application")
+            else:
+                logger.warning("Database readiness check returned unexpected result")
+                return False
         return True
     except Exception as e:
-        logger.error("Failed to initialize database", error=str(e))
+        logger.error("Database readiness check failed", error=str(e))
         return False

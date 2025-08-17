@@ -40,16 +40,21 @@ class TestDatabaseMigrations:
             assert result is False
 
     def test_initialize_database_success(self):
-        """Test successful database initialization."""
+        """Test successful database readiness check."""
         mock_engine = MagicMock()
+        mock_connection = MagicMock()
+        mock_result = MagicMock()
+        mock_result.fetchone.return_value = [1]
+        mock_connection.execute.return_value = mock_result
+        mock_engine.connect.return_value.__enter__.return_value = mock_connection
         
         with patch('src.database.migrations.check_connection', return_value=True):
             with patch('src.database.migrations.db.get_engine', return_value=mock_engine):
-                with patch('src.database.migrations.Base.metadata.create_all') as mock_create:
-                    result = initialize_database()
+                result = initialize_database()
                     
-                    mock_create.assert_called_once_with(bind=mock_engine)
-                    assert result is True
+                # Should not call create_all anymore - only check readiness
+                mock_connection.execute.assert_called_once()
+                assert result is True
 
     def test_initialize_database_connection_failure(self):
         """Test database initialization with connection failure."""
@@ -60,16 +65,18 @@ class TestDatabaseMigrations:
                 mock_get_engine.assert_not_called()
                 assert result is False
 
-    def test_initialize_database_creation_failure(self):
-        """Test database initialization with table creation failure."""
+    def test_initialize_database_query_failure(self):
+        """Test database readiness check with query failure."""
         mock_engine = MagicMock()
+        mock_connection = MagicMock()
+        mock_connection.execute.side_effect = Exception("Query failed")
+        mock_engine.connect.return_value.__enter__.return_value = mock_connection
         
         with patch('src.database.migrations.check_connection', return_value=True):
             with patch('src.database.migrations.db.get_engine', return_value=mock_engine):
-                with patch('src.database.migrations.Base.metadata.create_all', side_effect=Exception("Creation failed")):
-                    result = initialize_database()
+                result = initialize_database()
                     
-                    assert result is False
+                assert result is False
 
 
 class TestDatabaseMigrationsIntegration:
@@ -88,12 +95,13 @@ class TestDatabaseMigrationsIntegration:
             assert result is True
 
     def test_initialize_database_integration(self, temp_engine):
-        """Integration test for database initialization."""
+        """Integration test for database readiness check."""
         with patch('src.database.migrations.db.get_engine', return_value=temp_engine):
             result = initialize_database()
             assert result is True
             
-            # Verify tables were created
+            # Verify that NO tables were created - only readiness check performed
             from src.database.models import Spending, Category
-            assert temp_engine.dialect.has_table(temp_engine.connect(), Spending.__tablename__)
-            assert temp_engine.dialect.has_table(temp_engine.connect(), Category.__tablename__)
+            # These should be False since we're not creating tables anymore
+            assert not temp_engine.dialect.has_table(temp_engine.connect(), Spending.__tablename__)
+            assert not temp_engine.dialect.has_table(temp_engine.connect(), Category.__tablename__)
