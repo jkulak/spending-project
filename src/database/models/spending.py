@@ -1,7 +1,7 @@
 """Spending model for tracking expenses."""
 
 from datetime import datetime, UTC
-from sqlalchemy import Column, String, Numeric, Text, DateTime, Boolean, UniqueConstraint, CheckConstraint, func, or_
+from sqlalchemy import Column, String, Numeric, Text, DateTime, Boolean, UniqueConstraint, CheckConstraint, func, or_, case, literal
 from sqlalchemy.orm import validates, relationship
 
 from ..base import BaseModel
@@ -96,18 +96,40 @@ class Spending(BaseModel):
         # Check database dialect to determine search strategy
         engine = session.get_bind()
         if hasattr(engine, 'dialect') and engine.dialect.name == 'postgresql':
-            # Use PostgreSQL full-text search with tsvector
+            # Use PostgreSQL full-text search with tsvector AND partial matching
             try:
                 search_query = func.plainto_tsquery('english', query_text.strip())
+                query_lower = query_text.strip().lower()
                 
-                # Search with ranking using PostgreSQL tsvector functions
+                # Combine full-text search with partial text search
+                # Higher rank for exact tsvector matches, lower rank for partial matches
+                
                 results = session.query(
                     cls,
-                    func.ts_rank(cls.search_vector.op('::tsvector'), search_query).label('rank')
+                    case(
+                        (cls.search_vector.op('::tsvector').op('@@')(search_query), 
+                         func.ts_rank(cls.search_vector.op('::tsvector'), search_query) + 1.0),
+                        else_=literal(0.5)
+                    ).label('rank')
                 ).filter(
-                    cls.search_vector.op('::tsvector').op('@@')(search_query)
+                    or_(
+                        # Full-text search match (higher priority)
+                        cls.search_vector.op('::tsvector').op('@@')(search_query),
+                        # Partial text search in notes (lower priority)
+                        func.lower(func.coalesce(cls.notes, '')).contains(query_lower),
+                        # Partial text search in category
+                        func.lower(func.coalesce(cls.category, '')).contains(query_lower),
+                        # Partial text search in payee
+                        func.lower(func.coalesce(cls.payee, '')).contains(query_lower),
+                        # Partial text search in account
+                        func.lower(func.coalesce(cls.account, '')).contains(query_lower),
+                    )
                 ).order_by(
-                    func.ts_rank(cls.search_vector.op('::tsvector'), search_query).desc()
+                    case(
+                        (cls.search_vector.op('::tsvector').op('@@')(search_query), 
+                         func.ts_rank(cls.search_vector.op('::tsvector'), search_query) + 1.0),
+                        else_=literal(0.5)
+                    ).desc()
                 ).offset(offset).limit(limit).all()
                 
                 return results
@@ -157,12 +179,24 @@ class Spending(BaseModel):
         # Check database dialect to determine search strategy
         engine = session.get_bind()
         if hasattr(engine, 'dialect') and engine.dialect.name == 'postgresql':
-            # Use PostgreSQL full-text search with tsvector
+            # Use PostgreSQL full-text search with tsvector AND partial matching
             try:
                 search_query = func.plainto_tsquery('english', query_text.strip())
+                query_lower = query_text.strip().lower()
                 
                 return session.query(cls).filter(
-                    cls.search_vector.op('::tsvector').op('@@')(search_query)
+                    or_(
+                        # Full-text search match
+                        cls.search_vector.op('::tsvector').op('@@')(search_query),
+                        # Partial text search in notes
+                        func.lower(func.coalesce(cls.notes, '')).contains(query_lower),
+                        # Partial text search in category
+                        func.lower(func.coalesce(cls.category, '')).contains(query_lower),
+                        # Partial text search in payee
+                        func.lower(func.coalesce(cls.payee, '')).contains(query_lower),
+                        # Partial text search in account
+                        func.lower(func.coalesce(cls.account, '')).contains(query_lower),
+                    )
                 ).count()
             except Exception:
                 # Fall back to basic search if PostgreSQL search fails

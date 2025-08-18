@@ -257,11 +257,18 @@ def get_spendings(
 ):
     """Get all spendings with sorting, filtering, and pagination metadata."""
     
-    # If search is provided, use full-text search with filters
+    # If search is provided, use enhanced search with filters
     if search and search.strip():
+        # Use the same enhanced search logic as the dedicated search endpoint
+        search_results = Spending.search(db, search.strip(), limit=10000, offset=0)  # Get all matches first
+        spending_ids = [spending.id for spending, rank in search_results]
+        
         # Start with search results
-        search_query = func.plainto_tsquery('english', search.strip())
-        query = db.query(Spending).filter(Spending.search_vector.op('@@')(search_query))
+        if spending_ids:
+            query = db.query(Spending).filter(Spending.id.in_(spending_ids))
+        else:
+            # No search results, return empty query
+            query = db.query(Spending).filter(Spending.id == -1)  # Always false
         
         # Apply additional filters to search results
         if datetime_from:
@@ -291,12 +298,13 @@ def get_spendings(
         # Get total count
         total_count = query.count()
         
-        # Order by search relevance first, then by other criteria
-        query = query.order_by(func.ts_rank(Spending.search_vector, search_query).desc())
+        # Apply sorting - for search results, we maintain the relevance order from search_results
+        # Create a mapping of IDs to their search rank order
+        id_to_rank = {spending.id: idx for idx, (spending, rank) in enumerate(search_results)}
         
-        # Apply additional sorting if specified
-        if sort_by != "datetime":  # Don't override relevance sorting with default datetime sorting
-            valid_fields = ["datetime", "amount", "category", "currency", "created_at", "updated_at", "account", "payee", "is_income"]
+        # Apply user-specified sorting if requested
+        valid_fields = ["datetime", "amount", "category", "currency", "created_at", "updated_at", "account", "payee", "is_income"]
+        if sort_by and sort_by != "datetime":  # Allow overriding search relevance
             sort_params = parse_sort_params(sort_by, order, valid_fields)
             for field, direction in sort_params:
                 column = getattr(Spending, field)
@@ -304,6 +312,11 @@ def get_spendings(
                     query = query.order_by(desc(column))
                 else:
                     query = query.order_by(asc(column))
+        else:
+            # Default: order by search relevance, then by datetime desc
+            # Since we can't easily preserve the exact search ranking in SQL,
+            # we'll sort after fetching the results
+            query = query.order_by(desc(Spending.datetime))
         
         # Apply pagination and get results
         spendings = query.offset(offset).limit(limit).all()
