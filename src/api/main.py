@@ -6,7 +6,6 @@ from decimal import Decimal
 
 from fastapi import FastAPI, HTTPException, Depends, Query
 from pydantic import BaseModel, field_validator
-from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, asc, func
 
@@ -14,6 +13,7 @@ from database.connection import db
 from database.models.spending import Spending
 from database.models.category import Category
 from database.models.tag import Tag
+from .cors_config import configure_cors
 
 
 # Response models for pagination
@@ -136,18 +136,8 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Add CORS middleware to allow frontend connections
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",  # React development server
-        "http://127.0.0.1:3000",  # Alternative localhost
-        "http://localhost:3001",  # Alternative React port
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],  # Allow all HTTP methods
-    allow_headers=["*"],  # Allow all headers
-)
+# Configure CORS middleware with restrictive settings
+configure_cors(app)
 
 
 def get_db_session() -> Session:
