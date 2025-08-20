@@ -1,7 +1,7 @@
 # Multi-stage Dockerfile for Python project
 
 # Builder stage - install dependencies
-FROM python:3.12-slim AS builder
+FROM python:3.13-slim AS builder
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -23,7 +23,7 @@ COPY requirements*.txt ./
 RUN pip install --no-cache-dir -r requirements-dev.txt
 
 # Development stage - includes dev tools
-FROM python:3.12-slim AS development
+FROM python:3.13-slim AS development
 
 # Set environment variables for development
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -61,7 +61,7 @@ USER appuser
 CMD ["/bin/bash"]
 
 # Runtime stage - minimal image
-FROM python:3.12-slim AS runtime
+FROM python:3.13-slim AS runtime
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
